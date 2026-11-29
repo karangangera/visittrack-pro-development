@@ -9,7 +9,8 @@ export async function getDashboardData() {
   const session = await auth()
   if (!session?.user?.id) return null
   const userId = session.user.id
-  const today = getIstDate()
+  const serverNow = new Date()
+  const today = getIstDate(serverNow)
   const [profile] = await db.select({ id: users.id, name: users.name, email: users.email, role: users.role, dailyTarget: users.dailyTarget, streakDays: users.streakDays, isActive: users.isActive, createdAt: users.createdAt })
     .from(users).where(eq(users.id, userId)).limit(1)
   if (!profile || !profile.isActive) return null
@@ -39,8 +40,8 @@ export async function getDashboardData() {
     .where(and(eq(punchRecords.userId, userId), eq(punchRecords.status, 'IN_PROGRESS'))).limit(1)
 
   const expiryDate = subscription?.expiryDate ?? new Date()
-  const canAddData = Boolean(subscription && ['TRIAL', 'ACTIVE'].includes(subscription.status) && expiryDate > new Date())
-  const daysRemaining = Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / 86_400_000))
+  const canAddData = Boolean(subscription && ['TRIAL', 'ACTIVE'].includes(subscription.status) && expiryDate > serverNow)
+  const daysRemaining = Math.max(0, Math.ceil((expiryDate.getTime() - serverNow.getTime()) / 86_400_000))
   return {
     user: { id: profile.id, name: profile.name, email: profile.email, role: profile.role, dailyTarget: profile.dailyTarget, streakDays: profile.streakDays, createdAt: profile.createdAt.toISOString() },
     subscription: { status: subscription?.status ?? 'EXPIRED', expiryDate: expiryDate.toISOString(), daysRemaining, canAddData },
@@ -49,5 +50,6 @@ export async function getDashboardData() {
     history: historyRows.map((visit) => ({ ...visit, punchIn: visit.punchIn.toISOString(), punchOut: visit.punchOut?.toISOString() ?? null, dateIst: String(visit.dateIst) })),
     active: active ? { ...active, punchIn: active.punchIn.toISOString(), breakStart: active.breakStart?.toISOString() ?? null } : null,
     today,
+    serverNow: serverNow.toISOString(),
   }
 }

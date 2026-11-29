@@ -8,7 +8,7 @@ import { archiveCompany, createCompany, finishVisit, startVisit, toggleBreak, up
 type Company = { id: string; userId: string; name: string; contactPerson: string | null; phone: string | null; address: string; city: string; priority: 'HIGH' | 'MEDIUM' | 'LOW'; isArchived: boolean; notes: string | null; createdAt: string }
 type Visit = { id: string; companyId: string; companyName: string; punchIn: string; punchOut: string | null; dateIst: string; isOnBreak: boolean; breakStart: string | null; breakSeconds: number; durationMinutes: number; durationSeconds: number; status: 'IN_PROGRESS' | 'COMPLETED'; workNote: string | null }
 type ActiveVisit = { id: string; companyId: string; companyName: string; punchIn: string; isOnBreak: boolean; breakStart: string | null; breakSeconds: number }
-type DashboardData = { user: { id: string; name: string; email: string; role: 'FIELD_REP' | 'SUPER_ADMIN'; dailyTarget: number; streakDays: number; createdAt: string }; subscription: { status: string; expiryDate: string; daysRemaining: number; canAddData: boolean }; companies: Company[]; visits: Visit[]; history: { id: string; companyId: string; companyName: string; punchIn: string; punchOut: string | null; dateIst: string; breakSeconds: number; durationSeconds: number; status: 'IN_PROGRESS' | 'COMPLETED'; workNote: string | null }[]; active: ActiveVisit | null; today: string }
+type DashboardData = { user: { id: string; name: string; email: string; role: 'FIELD_REP' | 'SUPER_ADMIN'; dailyTarget: number; streakDays: number; createdAt: string }; subscription: { status: string; expiryDate: string; daysRemaining: number; canAddData: boolean }; companies: Company[]; visits: Visit[]; history: { id: string; companyId: string; companyName: string; punchIn: string; punchOut: string | null; dateIst: string; breakSeconds: number; durationSeconds: number; status: 'IN_PROGRESS' | 'COMPLETED'; workNote: string | null }[]; active: ActiveVisit | null; today: string; serverNow: string }
 
 const quickNotes = ['Follow-up Scheduled', 'Delivery & Verification', 'Product Demo', 'Payment Collection', 'Initial Inquiry']
 const navItems = [{ label: 'Dashboard', icon: 'space_dashboard' }, { label: 'Companies', icon: 'domain' }, { label: 'Reports', icon: 'bar_chart' }, { label: 'Profile', icon: 'person' }]
@@ -28,7 +28,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
   const [visits, setVisits] = useState(initialData.visits)
   const [active, setActive] = useState(initialData.active)
   const [target, setTarget] = useState(initialData.user.dailyTarget)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => new Date(initialData.serverNow).getTime())
   const [targetOpen, setTargetOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [editingCompany, setEditingCompany] = useState<Company | null>(null)
