@@ -2,6 +2,7 @@
 
 import { hash } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
+import { signOut } from '@/auth'
 import { db } from '@/lib/db'
 import { subscriptions, users } from '@/lib/db/schema'
 
@@ -29,4 +30,8 @@ export async function registerAccount(input: { name: string; email: string; pass
     if (typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23505') return { error: 'An account with that email already exists.' }
     throw error
   }
+}
+
+export async function signOutAction() {
+  await signOut({ redirectTo: '/sign-in' })
 }

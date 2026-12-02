@@ -13,6 +13,12 @@ const nextConfig = {
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
+    }, {
+      source: '/',
+      headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+    }, {
+      source: '/admin/:path*',
+      headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
     }]
   },
 }
