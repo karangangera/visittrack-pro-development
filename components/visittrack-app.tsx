@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AccountMenu } from '@/components/account-menu'
+import { ReportView } from '@/components/report-view'
+import { fmt, time } from '@/lib/visit-format'
 import { archiveCompany, createCompany, finishVisit, startVisit, toggleBreak, updateCompany, updateDailyTarget } from '@/app/actions/visits'
 
 type Company = { id: string; userId: string; name: string; contactPerson: string | null; phone: string | null; address: string; city: string; priority: 'HIGH' | 'MEDIUM' | 'LOW'; isArchived: boolean; notes: string | null; createdAt: string }
@@ -14,12 +16,9 @@ const quickNotes = ['Follow-up Scheduled', 'Delivery & Verification', 'Product D
 const navItems = [{ label: 'Dashboard', icon: 'space_dashboard' }, { label: 'Companies', icon: 'domain' }, { label: 'Reports', icon: 'bar_chart' }, { label: 'Profile', icon: 'person' }]
 const priorityRank = { HIGH: 0, MEDIUM: 1, LOW: 2 }
 const priorityLabel = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' }
-const fmt = (seconds: number) => `${String(Math.floor(Math.max(0, seconds) / 3600)).padStart(2, '0')}:${String(Math.floor((Math.max(0, seconds) % 3600) / 60)).padStart(2, '0')}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`
 const icon = (name: string, extra = '') => <span aria-hidden="true" className={`material-symbols-outlined ${extra}`}>{name}</span>
 const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()
-const time = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(value)) : '—'
 const displayDate = (value: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T12:00:00+05:30`))
-const escapeFormula = (value: unknown) => { const text = String(value ?? ''); return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text }
 
 export default function VisitTrackApp({ initialData }: { initialData: DashboardData }) {
   const router = useRouter()
@@ -38,7 +37,6 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
   const [listFilter, setListFilter] = useState<'ACTIVE' | 'ARCHIVED' | 'ALL'>('ACTIVE')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [range, setRange] = useState('Today')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(5)
 
@@ -54,14 +52,12 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
     return () => window.clearInterval(timer)
   }, [])
 
-  const allCompanies = companies
   const activeSeconds = active ? Math.max(0, Math.floor((now - new Date(active.punchIn).getTime()) / 1000) - active.breakSeconds - (active.isOnBreak && active.breakStart ? Math.floor((now - new Date(active.breakStart).getTime()) / 1000) : 0)) : 0
   const currentBreak = active?.isOnBreak && active.breakStart ? Math.floor((now - new Date(active.breakStart).getTime()) / 1000) : 0
   const todayCompleted = visits.filter((visit) => visit.status === 'COMPLETED').length
   const workedSeconds = visits.reduce((sum, visit) => sum + visit.durationSeconds, 0) + activeSeconds
   const breakSeconds = visits.reduce((sum, visit) => sum + visit.breakSeconds, 0) + (active?.breakSeconds ?? 0) + currentBreak
   const dateLabel = displayDate(initialData.today)
-  const companyById = useMemo(() => new Map(allCompanies.map((company) => [company.id, company])), [allCompanies])
   const visitedToday = useMemo(() => new Set(visits.map((visit) => visit.companyId)), [visits])
   const historyLastVisit = (companyId: string) => initialData.history.filter((visit) => visit.companyId === companyId).sort((a, b) => b.punchIn.localeCompare(a.punchIn))[0]?.punchIn ?? null
   const queue = useMemo(() => companies.filter((company) => !company.isArchived && !visitedToday.has(company.id)).sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || (historyLastVisit(a.id) ?? '').localeCompare(historyLastVisit(b.id) ?? '') || a.name.localeCompare(b.name)), [companies, visitedToday, initialData.history])
@@ -85,22 +81,6 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
     const payload = { name: String(data.get('name') ?? ''), city: String(data.get('city') ?? ''), address: String(data.get('address') ?? ''), contactPerson: String(data.get('contact') ?? ''), phone: String(data.get('phone') ?? ''), priority, notes: String(data.get('notes') ?? '') }
     await perform(() => editingCompany ? updateCompany(editingCompany.id, payload) : createCompany(payload), (company) => { setCompanies((current) => editingCompany ? current.map((item) => item.id === editingCompany.id ? company as Company : item) : [company as Company, ...current]); setAddOpen(false); setEditingCompany(null) })
   }
-  async function exportCsv() {
-    const rows = [['Company', 'Punch in (IST)', 'Punch out (IST)', 'Net work time', 'Break time', 'Status', 'Work note'], ...reportVisits.map((visit) => [visit.companyName, time(visit.punchIn), time(visit.punchOut), fmt(visit.durationSeconds), fmt(visit.breakSeconds), visit.status, visit.workNote ?? ''])]
-    const content = '\uFEFF' + rows.map((row) => row.map((cell) => `"${escapeFormula(cell).replaceAll('"', '""')}"`).join(',')).join('\r\n')
-    const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' })); link.download = `visittrack-${range.toLowerCase().replaceAll(' ', '-')}.csv`; link.click(); URL.revokeObjectURL(link.href)
-  }
-  const reportVisits = useMemo(() => {
-    const todayDate = new Date(`${initialData.today}T12:00:00+05:30`)
-    let start = initialData.today
-    if (range === 'Yesterday') { const yesterday = new Date(todayDate); yesterday.setDate(yesterday.getDate() - 1); start = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(yesterday) }
-    if (range === 'Last 7 Days') { const lastWeek = new Date(todayDate); lastWeek.setDate(lastWeek.getDate() - 6); start = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(lastWeek) }
-    if (range === 'This Month') { const month = initialData.today.slice(0, 7); start = `${month}-01` }
-    const end = range === 'Yesterday' ? start : initialData.today
-    return initialData.history.filter((visit) => visit.dateIst >= start && visit.dateIst <= end).map((visit) => ({ ...visit, companyName: companyById.get(visit.companyId)?.name ?? visit.companyName, durationSeconds: active?.id === visit.id ? activeSeconds : visit.durationSeconds, breakSeconds: visit.breakSeconds + (active?.id === visit.id ? currentBreak : 0) }))
-  }, [initialData, range, companyById, now, active, activeSeconds, currentBreak])
-  const highPriorityVisits = reportVisits.filter((visit) => companyById.get(visit.companyId)?.priority === 'HIGH').length
-  const highPriorityRatio = reportVisits.length ? Math.round(highPriorityVisits / reportVisits.length * 100) : 0
   const pageCount = Math.max(1, Math.ceil(visits.length / perPage))
   const pageRows = visits.slice((page - 1) * perPage, page * perPage)
   const profileInitials = initials(initialData.user.name)
@@ -131,7 +111,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
           <section className="logs-card"><div className="logs-header"><div className="logs-title">{icon('calendar_month')}<div><h2>Today&apos;s visit log</h2><span>{todayCompleted} visits logged</span></div></div><div className="logs-total"><span>TOTAL WORK TIME</span><strong className="numeric">{fmt(workedSeconds)}</strong></div></div><div className="table-wrap"><table><thead><tr><th>COMPANY</th><th>PUNCH IN (IST)</th><th>PUNCH OUT (IST)</th><th>WORK TIME</th><th>BREAK TIME</th><th>STATUS</th><th>WORK NOTE</th></tr></thead><tbody>{pageRows.map((visit) => <VisitRow key={visit.id} visit={visit} liveSeconds={active?.id === visit.id ? activeSeconds : undefined} />)}{visits.length === 0 && <tr><td colSpan={7} className="empty-row">Your completed visits will appear here.</td></tr>}</tbody></table></div>{visits.length > 5 && <div className="pagination"><label>SHOW <select value={perPage} onChange={(event) => { setPerPage(Number(event.target.value)); setPage(1) }}>{[5, 10, 50, 100].map((value) => <option key={value} value={value}>{value}</option>)}</select> PER PAGE</label><span>Showing {Math.min((page - 1) * perPage + 1, visits.length)} to {Math.min(page * perPage, visits.length)} of {visits.length} total visits</span><div><button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Prev</button><button disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Next</button></div></div>}</section>
         </>}
         {section === 'Companies' && <section className="directory-card"><div className="directory-top"><div><h2>Your companies</h2><p>Manage your client relationships and field visits.</p></div><button className="primary-button" disabled={!initialData.subscription.canAddData} onClick={() => { setEditingCompany(null); setAddOpen(true) }}>{icon('add')} Add company</button></div><div className="directory-tools"><div className="search-box">{icon('search')}<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, city or contact" aria-label="Search companies" /></div><div className="filter-pills">{(['ACTIVE', 'ARCHIVED', 'ALL'] as const).map((filter) => <button key={filter} className={listFilter === filter ? 'filter-active' : ''} onClick={() => setListFilter(filter)}>{filter === 'ACTIVE' ? 'Active' : filter === 'ARCHIVED' ? 'Archived' : 'All'} <span>{companies.filter((company) => filter === 'ALL' || (filter === 'ARCHIVED' ? company.isArchived : !company.isArchived)).length}</span></button>)}</div></div><div className="directory-grid">{filteredCompanies.map((company) => <CompanyCard key={company.id} company={company} visits={initialData.history.filter((visit) => visit.companyId === company.id).length} lastVisit={historyLastVisit(company.id)} active={active} busy={busy} canAddData={initialData.subscription.canAddData} onPunch={() => punchIn(company)} onEdit={() => { setEditingCompany(company); setAddOpen(true) }} onArchive={() => perform(() => archiveCompany(company.id, !company.isArchived), () => setCompanies((current) => current.map((item) => item.id === company.id ? { ...item, isArchived: !item.isArchived } : item)))} showArchive />)}</div>{filteredCompanies.length === 0 && <div className="empty-state">No companies match your search yet.</div>}</section>}
-        {section === 'Reports' && <section className="reports-view"><div className="report-toolbar"><div><h2>Field activity report</h2><p>Review visits, net hours, and breaks for your selected range.</p></div><button className="primary-button" onClick={exportCsv}>{icon('download')} Export CSV</button></div><div className="report-range">{['Today', 'Yesterday', 'Last 7 Days', 'This Month'].map((value) => <button key={value} className={range === value ? 'range-active' : ''} onClick={() => setRange(value)}>{value}</button>)}</div><div className="report-metrics"><Metric iconName="pin_drop" label="TOTAL VISITS" value={String(reportVisits.filter((visit) => visit.status === 'COMPLETED').length)} caption={range} color="teal"/><Metric iconName="schedule" label="WORK DURATION" value={fmt(reportVisits.reduce((sum, visit) => sum + visit.durationSeconds, 0))} caption="Net hours" color="amber"/><Metric iconName="coffee" label="BREAK TIME" value={fmt(reportVisits.reduce((sum, visit) => sum + (visit.breakSeconds ?? 0), 0))} caption="Across visits" color="coral"/><Metric iconName="priority_high" label="HIGH PRIORITY RATIO" value={`${highPriorityRatio}%`} caption={`${highPriorityVisits} high-priority visits`} color="sage"/></div><div className="logs-card"><div className="logs-header"><div className="logs-title">{icon('format_list_bulleted')}<div><h2>Detailed visits</h2><span>{reportVisits.length} records · {range}</span></div></div></div><div className="table-wrap"><table><thead><tr><th>COMPANY</th><th>PUNCH IN (IST)</th><th>PUNCH OUT (IST)</th><th>WORK TIME</th><th>BREAK TIME</th><th>STATUS</th><th>WORK NOTE</th></tr></thead><tbody>{reportVisits.map((visit, index) => <tr key={`${visit.companyId}-${visit.punchIn}-${index}`}><td><strong>{visit.companyName}</strong></td><td className="numeric">{time(visit.punchIn)}</td><td className="numeric">{time(visit.punchOut)}</td><td className="numeric duration-cell">{fmt(visit.durationSeconds)}</td><td className="numeric">{fmt(visit.breakSeconds)}</td><td><span className={`status-chip ${visit.status === 'COMPLETED' ? 'status-complete' : 'status-live'}`}>{visit.status === 'COMPLETED' ? 'Completed' : 'In progress'}</span></td><td><span className="work-note">{visit.workNote || '—'}</span></td></tr>)}{reportVisits.length === 0 && <tr><td colSpan={7} className="empty-row">No visits in this date range.</td></tr>}</tbody></table></div></div></section>}
+        {section === 'Reports' && <ReportView history={initialData.history} companies={companies} today={initialData.today} activeId={active?.id ?? null} activeSeconds={activeSeconds} currentBreak={currentBreak} />}
         {section === 'Profile' && <section className="profile-card"><div className="profile-avatar">{profileInitials}</div><div><span className="eyebrow">YOUR ACCOUNT</span><h2>{initialData.user.name}</h2><p>{initialData.user.email} · {initialData.user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Field representative'}</p><div className="profile-detail"><span>Subscription</span><strong className="trial-status">{initialData.subscription.status} · {initialData.subscription.daysRemaining} days left</strong></div><div className="profile-detail"><span>Daily visit target</span><strong>{target} visits</strong></div><div className="profile-detail"><span>Member since</span><strong>{new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(initialData.user.createdAt))}</strong></div><button className="map-button" disabled={!initialData.subscription.canAddData} onClick={() => setTargetOpen(true)}>{icon('tune')} Edit daily target</button></div></section>}
         <footer className="page-footer"><span>VisitTrack PRO <span className="footer-dot">·</span> Field time, accounted for.</span><span>{icon('verified_user')} Secure workspace <span className="footer-dot">·</span> v2.4.0</span></footer>
       </section>
@@ -150,8 +130,4 @@ function CompanyCard({ company, visits, lastVisit, active, busy, canAddData, onP
 
 function VisitRow({ visit, liveSeconds }: { visit: Visit; liveSeconds?: number }) {
   return <tr><td><strong>{visit.companyName}</strong></td><td className="numeric">{time(visit.punchIn)}</td><td className="numeric">{time(visit.punchOut)}</td><td className="numeric duration-cell">{fmt(liveSeconds ?? visit.durationSeconds)}</td><td className="numeric">{fmt(visit.breakSeconds)}</td><td><span className={`status-chip ${visit.status === 'COMPLETED' ? 'status-complete' : 'status-live'}`}>{visit.status === 'COMPLETED' ? 'Completed' : 'In progress'}</span></td><td><span className="work-note">{visit.workNote || '—'}</span></td></tr>
-}
-
-function Metric({ iconName, label, value, caption, color }: { iconName: string; label: string; value: string; caption: string; color: string }) {
-  return <article><span className={`metric-icon ${color}`}>{icon(iconName)}</span><span className="metric-label">{label}</span><strong className="numeric">{value}</strong><small>{caption}</small></article>
 }
