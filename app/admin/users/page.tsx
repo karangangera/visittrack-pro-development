@@ -20,7 +20,7 @@ export default async function AdminUsersPage() {
         permissions: Array.from(actor.permissions),
       }}
       title="Users & Deleted Accounts"
-      subtitle="Search, filter by plan/status/deleted, inspect user companies & logins, manage trials and passwords."
+      subtitle="Search, filter by plan/status/deleted, inspect user companies & logins, and manage trials."
     >
       <AdminUsersView
         users={data.users}

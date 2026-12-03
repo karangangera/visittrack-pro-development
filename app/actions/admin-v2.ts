@@ -185,51 +185,9 @@ export async function adminSetUserStatus(userId: string, isActive: boolean) {
   return { ok: true }
 }
 
-export async function adminUpdateUserPassword(userId: string, customPassword?: string) {
-  const actor = await requireAdminActor('users.manage')
-  const [target] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-  if (!target || target.deletedAt !== null) throw new Error('Active user not found.')
-  if (target.role === 'SUPER_ADMIN' && target.id !== actor.id) {
-    throw new Error('Cannot change another Super Admin password.')
-  }
-
-  let newPwd = typeof customPassword === 'string' && customPassword.trim() ? customPassword.trim() : ''
-  let generated = false
-  if (newPwd) {
-    const err = validateStrongPassword(newPwd)
-    if (err) throw new Error(err)
-  } else {
-    newPwd = `Vt#${randomBytes(6).toString('base64url')}9!`
-    generated = true
-  }
-
-  const passwordHash = await hash(newPwd, 12)
-  await db
-    .update(users)
-    .set({ passwordHash, mustChangePassword: generated, updatedAt: new Date() })
-    .where(eq(users.id, userId))
-
-  await sendEmail({
-    to: target.email,
-    subject: 'Your Trackzy password was updated by an administrator',
-    templateKey: 'password_changed',
-    text: `Hi ${target.name},\n\nAn administrator updated your Trackzy account password.`,
-    credentials: {
-      email: target.email,
-      password: newPwd,
-      note: generated ? 'This is a temporary password; you will be asked to update it on next login.' : undefined,
-    },
-  })
-
-  await logAdminAudit({
-    actor,
-    action: 'USER_PASSWORD_UPDATED',
-    targetType: 'USER',
-    targetId: userId,
-    details: { email: target.email, generated },
-  })
-  revalidatePath('/admin/users')
-  return { ok: true, temporaryPassword: generated ? newPwd : null }
+export async function adminUpdateUserPassword(_userId: string, _customPassword?: string) {
+  await requireAdminActor('users.manage')
+  throw new Error('Resetting temporary user passwords from the admin panel is disabled.')
 }
 
 export async function adminExtendSubscription(userId: string, days: number, note?: string, grantFreePlanCode?: string) {

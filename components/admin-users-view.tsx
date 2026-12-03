@@ -9,9 +9,8 @@ import {
   adminRestoreCompany,
   adminSetUserStatus,
   adminStartImpersonation,
-  adminUpdateUserPassword,
 } from '@/app/actions/admin-v2'
-import { DataPagination, PasswordInput } from '@/components/ui-feedback'
+import { DataPagination } from '@/components/ui-feedback'
 
 export type AdminUserRow = {
   id: string
@@ -62,9 +61,7 @@ export default function AdminUsersView({
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [tempPwd, setTempPwd] = useState('')
   const [inspection, setInspection] = useState<InspectionData | null>(null)
-  const [customPwdInput, setCustomPwdInput] = useState('')
   const [extendDaysInput, setExtendDaysInput] = useState('30')
   const [freePlanCode, setFreePlanCode] = useState('PLUS')
   const [targetPlanCode, setTargetPlanCode] = useState('PLUS')
@@ -112,17 +109,6 @@ export default function AdminUsersView({
     <div className="convert-stack">
       {error && <div className="action-error" role="alert">{icon('error')}<span>{error}</span></div>}
       {notice && <div className="auth-success" role="status">{icon('check')}<span>{notice}</span></div>}
-      {tempPwd && (
-        <div className="temporary-password">
-          <div>
-            <strong>Password updated / generated</strong>
-            <span>Share securely with the user:</span>
-          </div>
-          <code>{tempPwd}</code>
-          <button type="button" onClick={() => void navigator.clipboard.writeText(tempPwd)}>{icon('content_copy')} Copy</button>
-          <button type="button" onClick={() => setTempPwd('')}>{icon('close')}</button>
-        </div>
-      )}
 
       <section className="section-card">
         <div className="admin-filters-grid">
@@ -259,19 +245,6 @@ export default function AdminUsersView({
                           </button>
                           <button
                             type="button"
-                            title="Reset temporary password"
-                            disabled={busyId === u.id}
-                            onClick={() =>
-                              void runAction(u.id, async () => {
-                                const res = await adminUpdateUserPassword(u.id)
-                                if (res.temporaryPassword) setTempPwd(res.temporaryPassword)
-                              })
-                            }
-                          >
-                            {icon('key')}
-                          </button>
-                          <button
-                            type="button"
                             title="Impersonate for support"
                             disabled={busyId === u.id || !u.isActive}
                             onClick={() =>
@@ -395,30 +368,6 @@ export default function AdminUsersView({
                           }
                         >
                           Save Plan
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="admin-action-box">
-                      <strong>Set New Password Directly</strong>
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                        <PasswordInput
-                          value={customPwdInput}
-                          onChange={(e) => setCustomPwdInput(e.target.value)}
-                          placeholder="10+ chars with symbol"
-                        />
-                        <button
-                          type="button"
-                          className="map-button"
-                          onClick={() =>
-                            void runAction(inspection.user.id, async () => {
-                              await adminUpdateUserPassword(inspection.user.id, customPwdInput)
-                              setCustomPwdInput('')
-                              setNotice('User password updated.')
-                            })
-                          }
-                        >
-                          Update Password
                         </button>
                       </div>
                     </div>

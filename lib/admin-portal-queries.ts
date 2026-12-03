@@ -87,8 +87,7 @@ export async function getAdminDashboardData() {
           lte(subscriptions.expiryDate, sevenDaysAhead),
         ),
       )
-      .orderBy(subscriptions.expiryDate)
-      .limit(10),
+      .orderBy(subscriptions.expiryDate),
     db
       .select({
         id: payments.id,
@@ -100,8 +99,7 @@ export async function getAdminDashboardData() {
       .from(payments)
       .innerJoin(users, eq(users.id, payments.userId))
       .where(eq(payments.status, 'FAILED'))
-      .orderBy(desc(payments.createdAt))
-      .limit(8),
+      .orderBy(desc(payments.createdAt)),
     db
       .select({
         fileType: conversionLogs.fileType,
@@ -110,7 +108,7 @@ export async function getAdminDashboardData() {
       })
       .from(conversionLogs)
       .groupBy(conversionLogs.fileType),
-    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(10),
+    db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(500),
   ])
 
   let trialCount = 0
