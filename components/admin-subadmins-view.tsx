@@ -32,7 +32,7 @@ export default function AdminSubAdminsView({ subAdmins }: { subAdmins: SubAdminR
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const pageCount = Math.max(1, Math.ceil(subAdmins.length / pageSize))
   const safePage = Math.min(page, pageCount)
   const pagedSubAdmins = subAdmins.slice((safePage - 1) * pageSize, safePage * pageSize)

@@ -156,7 +156,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(10)
+  const [perPage, setPerPage] = useState(5)
 
   useEffect(() => {
     setCompanies(initialData.companies)

@@ -51,6 +51,15 @@ const ROLE_OPTIONS: { value: TeamRoleKey; label: string }[] = [
   { value: 'CUSTOM', label: 'Custom' },
 ]
 
+const ROLE_LABELS: Record<TeamRoleKey, string> = {
+  FIELD_REP: 'Field Rep',
+  SENIOR_REP: 'Senior Rep',
+  SUPERVISOR: 'Supervisor',
+  ACCOUNTANT: 'Accountant',
+  CA: 'CA',
+  CUSTOM: 'Custom',
+}
+
 const icon = (name: string) => (
   <span aria-hidden="true" className="material-symbols-outlined">
     {name}
@@ -159,7 +168,6 @@ function PermissionMatrixTable({
                   <div className="perm-page-cell">
                     {def && <span className="perm-page-ico">{icon(def.icon)}</span>}
                     <strong>{row.label}</strong>
-                    {row.defaultChecked && <span className="perm-badge-default">Default</span>}
                   </div>
                 </td>
                 <td className="perm-col-check">
@@ -261,7 +269,6 @@ export default function TeamView({
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<TeamRoleKey>('CUSTOM')
-  const [invitePerms, setInvitePerms] = useState<StoredTeamPermissions>(() => buildInitialNewMemberPermissions('DEFAULT_ONLY'))
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'ALL' | TeamRoleKey>('ALL')
 
@@ -272,9 +279,9 @@ export default function TeamView({
 
   const [editingMember, setEditingMember] = useState<TeamMemberRow | null>(null)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const [auditPage, setAuditPage] = useState(1)
-  const [auditSize, setAuditSize] = useState(10)
+  const [auditSize, setAuditSize] = useState(5)
 
   const filteredMembers = useMemo(
     () =>
@@ -301,11 +308,6 @@ export default function TeamView({
         <Link href="/upgrade" className="primary-button">{icon('workspace_premium')} Upgrade Plan</Link>
       </section>
     )
-  }
-
-  function handleInviteRoleChange(role: TeamRoleKey) {
-    setInviteRole(role)
-    setInvitePerms(role === 'CUSTOM' ? buildInitialNewMemberPermissions('DEFAULT_ONLY') : buildInitialNewMemberPermissions(role))
   }
 
   const activeLiveCount = members.filter((m) => Boolean(m.activeCompany)).length
@@ -361,13 +363,12 @@ export default function TeamView({
                 name,
                 email,
                 rolePreset: inviteRole,
-                permissions: invitePerms,
               })
               setName('')
               setEmail('')
-              handleInviteRoleChange('CUSTOM')
+              setInviteRole('CUSTOM')
               if (res.temporaryPassword) setTempPwd(res.temporaryPassword)
-              setMsg('Team member created with the selected permissions.')
+              setMsg('Team member created successfully. You can customize detailed permissions from the directory below.')
               showToast({ type: 'success', title: 'Team Member Invited', message: 'Member added to your shared workspace.' })
               router.refresh()
             } catch (err) {
@@ -380,16 +381,13 @@ export default function TeamView({
           <div className="section-card-head">
             <div>
               <h2>Invite Team Member ({members.length} / {limit ?? '∞'} seats used)</h2>
-              <p>
-                Select a role or customize page-level <strong>View</strong>, <strong>Add</strong>, <strong>Update</strong>, and <strong>Delete</strong> checkboxes below.
-                <strong> Upgrade Plans</strong>, <strong>Billing &amp; Invoices</strong>, <strong>Usage &amp; Quotas</strong>, and <strong>Team</strong> are enabled by default.
-              </p>
+              <p>Add a team member and choose their role. Detailed page &amp; action permissions can be adjusted anytime from the table below.</p>
             </div>
             <button type="submit" className="primary-button" disabled={busy || (limit !== null && members.length >= limit)}>
               {icon('person_add')} {busy ? 'Adding…' : 'Invite Member'}
             </button>
           </div>
-          <div className="team-invite-grid">
+          <div className="team-invite-grid" style={{ marginBottom: 0 }}>
             <label>
               <span>Member Name <span className="req-star">*</span></span>
               <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arjun Verma" />
@@ -403,7 +401,7 @@ export default function TeamView({
               <select
                 aria-label="Select Role"
                 value={inviteRole}
-                onChange={(e) => handleInviteRoleChange(e.target.value as TeamRoleKey)}
+                onChange={(e) => setInviteRole(e.target.value as TeamRoleKey)}
               >
                 {ROLE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -411,30 +409,18 @@ export default function TeamView({
               </select>
             </label>
           </div>
-
-          <div className="perm-invite-matrix-block">
-            <div className="perm-invite-matrix-head">
-              <strong>Page &amp; Action Permissions ({invitePerms.pages.length}/{TEAM_PAGE_DEFS.length} pages · {invitePerms.actions.length} actions)</strong>
-              <small>Pages without View permission are hidden from the member&apos;s navbar and blocked on direct access.</small>
-            </div>
-            <PermissionMatrixTable
-              draft={invitePerms}
-              onChange={setInvitePerms}
-              onManualEdit={() => setInviteRole('CUSTOM')}
-            />
-          </div>
         </form>
       )}
 
-      {/* Team Directory & Permission Overview */}
+      {/* Team Directory */}
       <section className="admin-table-card" style={{ marginTop: 0 }}>
-        <div className="admin-section-heading" style={{ flexWrap: 'wrap', gap: '12px' }}>
+        <div className="admin-section-heading team-dir-head">
           <div>
-            <h2>Team Directory &amp; Access Matrix</h2>
+            <h2>Team Directory</h2>
             <p>{filteredMembers.length} active member(s) sharing workspace companies</p>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <div className="search-box" style={{ minWidth: '210px' }}>
+          <div className="team-dir-tools">
+            <div className="search-box team-search-box">
               {icon('search')}
               <input
                 value={search}
@@ -442,7 +428,7 @@ export default function TeamView({
                   setSearch(e.target.value)
                   setPage(1)
                 }}
-                placeholder="Search member name or email"
+                placeholder="Search name or email"
                 aria-label="Search team members"
               />
               {search && (
@@ -451,21 +437,20 @@ export default function TeamView({
                 </button>
               )}
             </div>
-            <div className="filter-pills">
-              {(['ALL', 'FIELD_REP', 'SENIOR_REP', 'SUPERVISOR', 'ACCOUNTANT', 'CA', 'CUSTOM'] as const).map((rf) => (
-                <button
-                  type="button"
-                  key={rf}
-                  className={roleFilter === rf ? 'filter-active' : ''}
-                  onClick={() => {
-                    setRoleFilter(rf)
-                    setPage(1)
-                  }}
-                >
-                  {rf === 'ALL' ? 'All' : rf.replace('_', ' ')}
-                </button>
+            <select
+              aria-label="Filter by role"
+              className="team-role-filter-select"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value as 'ALL' | TeamRoleKey)
+                setPage(1)
+              }}
+            >
+              <option value="ALL">All Roles</option>
+              {ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
-            </div>
+            </select>
           </div>
         </div>
         <div className="table-wrap">
@@ -473,8 +458,8 @@ export default function TeamView({
             <thead>
               <tr>
                 <th>MEMBER</th>
-                <th>ROLE &amp; CUSTOMIZATION</th>
-                <th>ACCESS SUMMARY</th>
+                <th>ROLE</th>
+                <th>ACCESS</th>
                 <th>LIVE STATUS</th>
                 <th>TODAY / MONTH</th>
                 <th>MONTH WORK TIME</th>
@@ -482,73 +467,61 @@ export default function TeamView({
               </tr>
             </thead>
             <tbody>
-              {pagedMembers.map((m) => {
-                const diff = countCustomizations(m.permissions)
-                const overrideCount =
-                  diff.addedPages.length + diff.removedPages.length + diff.addedActions.length + diff.removedActions.length
-                return (
-                  <tr key={m.id}>
+              {pagedMembers.map((m) => (
+                <tr key={m.id}>
+                  <td>
+                    <strong>{m.name}</strong>
+                    <br />
+                    <small>{m.email}</small>
+                  </td>
+                  <td>
+                    <span className="pro-badge">{ROLE_LABELS[m.teamRole] || m.teamRole}</span>
+                  </td>
+                  <td>
+                    <span className="perm-summary-pill">
+                      {m.permissions.pages.length}/{TEAM_PAGE_DEFS.length} pages · {m.permissions.actions.length} actions
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`status-chip ${m.activeCompany ? 'status-live' : 'status-complete'}`}>
+                      {m.activeCompany ? `Punched in: ${m.activeCompany}` : 'Idle / Checked out'}
+                    </span>
+                  </td>
+                  <td className="numeric">{m.todayVisits} / {m.monthVisits}</td>
+                  <td className="numeric">{fmt(m.monthWorkSeconds)}</td>
+                  {(canManagePermissions || canRemove) && (
                     <td>
-                      <strong>{m.name}</strong>
-                      <br />
-                      <small>{m.email}</small>
+                      <div className="admin-actions">
+                        {canManagePermissions && (
+                          <button
+                            type="button"
+                            title="Manage Permissions"
+                            aria-label="Manage Permissions"
+                            onClick={() => setEditingMember(m)}
+                          >
+                            {icon('tune')}
+                          </button>
+                        )}
+                        {canRemove && (
+                          <button
+                            type="button"
+                            title="Remove from team"
+                            aria-label="Remove from team"
+                            className="company-delete-btn"
+                            onClick={async () => {
+                              await removeTeamMember(m.id)
+                              showToast({ type: 'success', title: 'Member Removed', message: `${m.name} removed and session invalidated.` })
+                              router.refresh()
+                            }}
+                          >
+                            {icon('delete')}
+                          </button>
+                        )}
+                      </div>
                     </td>
-                    <td>
-                      <span className="pro-badge">{m.teamRole.replace('_', ' ')}</span>
-                      <br />
-                      <small className={m.teamRole === 'CUSTOM' || diff.isCustomized ? 'perm-badge-custom' : 'perm-badge-inherited'}>
-                        {m.teamRole === 'CUSTOM'
-                          ? `${m.permissions.pages.length} custom page(s)`
-                          : diff.isCustomized
-                            ? `${overrideCount} custom override(s)`
-                            : `Role preset`}
-                      </small>
-                    </td>
-                    <td>
-                      <span className="perm-summary-pill">
-                        {m.permissions.pages.length}/{TEAM_PAGE_DEFS.length} pages · {m.permissions.actions.length} actions
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`status-chip ${m.activeCompany ? 'status-live' : 'status-complete'}`}>
-                        {m.activeCompany ? `Punched in: ${m.activeCompany}` : 'Idle / Checked out'}
-                      </span>
-                    </td>
-                    <td className="numeric">{m.todayVisits} / {m.monthVisits}</td>
-                    <td className="numeric">{fmt(m.monthWorkSeconds)}</td>
-                    {(canManagePermissions || canRemove) && (
-                      <td>
-                        <div className="admin-actions" style={{ gap: '6px' }}>
-                          {canManagePermissions && (
-                            <button
-                              type="button"
-                              className="map-button"
-                              style={{ width: 'auto', flex: 'none', padding: '0 10px', height: '30px' }}
-                              onClick={() => setEditingMember(m)}
-                            >
-                              {icon('tune')} Permissions
-                            </button>
-                          )}
-                          {canRemove && (
-                            <button
-                              type="button"
-                              title="Remove from team"
-                              className="company-delete-btn"
-                              onClick={async () => {
-                                await removeTeamMember(m.id)
-                                showToast({ type: 'success', title: 'Member Removed', message: `${m.name} removed and session invalidated.` })
-                                router.refresh()
-                              }}
-                            >
-                              {icon('person_remove')}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                )
-              })}
+                  )}
+                </tr>
+              ))}
               {filteredMembers.length === 0 && (
                 <tr>
                   <td colSpan={canManagePermissions || canRemove ? 7 : 6} className="empty-row">
@@ -700,7 +673,7 @@ function PermissionStudioModal({
             <div>
               <h2 style={{ margin: 0 }}>{member.name}</h2>
               <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#65736F' }}>
-                {member.email} · Current Role: <strong>{effectiveRole.replace('_', ' ')}</strong>
+                {member.email} · Current Role: <strong>{ROLE_LABELS[effectiveRole] || effectiveRole}</strong>
               </p>
             </div>
           </div>
@@ -720,7 +693,6 @@ function PermissionStudioModal({
             <button
               type="button"
               className="map-button"
-              style={{ flex: 'none' }}
               onClick={() => handleRoleChange(draft.baseRole)}
             >
               {icon('restart_alt')} Reset to {TEAM_ROLE_PRESETS[draft.baseRole]?.name || 'Preset'}
@@ -751,10 +723,10 @@ function PermissionStudioModal({
             {draft.pages.length}/{TEAM_PAGE_DEFS.length} pages · {draft.actions.length} actions enabled
           </span>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" className="map-button" style={{ flex: 'none' }} onClick={onClose}>
+            <button type="button" className="map-button" onClick={onClose}>
               Cancel
             </button>
-            <button type="button" className="primary-button" style={{ flex: 'none' }} disabled={saving} onClick={handleSave}>
+            <button type="button" className="primary-button" disabled={saving} onClick={handleSave}>
               {icon('save')} {saving ? 'Saving & Re-Authenticating Team…' : 'Save Permissions'}
             </button>
           </div>

@@ -34,9 +34,9 @@ export default function AdminUsageView({
 }) {
   const upsellUsers = perUser.filter((u) => u.nearLimit)
   const [upsellPage, setUpsellPage] = useState(1)
-  const [upsellSize, setUpsellSize] = useState(10)
+  const [upsellSize, setUpsellSize] = useState(5)
   const [userPage, setUserPage] = useState(1)
-  const [userSize, setUserSize] = useState(10)
+  const [userSize, setUserSize] = useState(5)
 
   const pagedUpsell = upsellUsers.slice((upsellPage - 1) * upsellSize, upsellPage * upsellSize)
   const pagedUsers = perUser.slice((userPage - 1) * userSize, userPage * userSize)

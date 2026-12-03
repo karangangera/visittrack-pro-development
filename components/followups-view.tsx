@@ -46,7 +46,7 @@ export default function FollowUpsView({
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
 
   if (!hasAccess) {
     return (

@@ -25,7 +25,7 @@ const icon = (name: string) => (
 export default function NotificationsView({ items }: { items: NotifItem[] }) {
   const router = useRouter()
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const unreadCount = items.filter((i) => !i.isRead).length
   const pageCount = Math.max(1, Math.ceil(items.length / pageSize))
   const safePage = Math.min(page, pageCount)

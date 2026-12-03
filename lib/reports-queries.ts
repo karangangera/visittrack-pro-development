@@ -140,7 +140,7 @@ export async function queryUserReports(params: {
   })()
 
   const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(200, Math.max(1, params.pageSize ?? 10))
+  const pageSize = Math.min(200, Math.max(1, params.pageSize ?? 5))
   const offset = (page - 1) * pageSize
 
   const [rows, [agg]] = await Promise.all([

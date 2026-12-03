@@ -39,7 +39,7 @@ export default async function ReportsPage() {
       sortBy: 'punchIn',
       sortDir: 'desc',
       page: 1,
-      pageSize: 10,
+      pageSize: 5,
       limitDays: historyLimitDays,
     }),
     canViewTeam ? getTeamReportMembers(actor.tenantId) : Promise.resolve([]),

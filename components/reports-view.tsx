@@ -548,7 +548,7 @@ export default function ReportsView({
               disabled={loading}
               onChange={(e) => void loadReports({ pageSize: Number(e.target.value), page: 1 })}
             >
-              {[10, 50, 100].map((val) => (
+              {[5, 10, 50, 100].map((val) => (
                 <option key={val} value={val}>
                   {val}
                 </option>

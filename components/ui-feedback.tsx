@@ -65,7 +65,7 @@ export function DataPagination({
   onPageSizeChange: (nextSize: number) => void
   label?: string
 }) {
-  const safeSize = [10, 50, 100].includes(pageSize) ? pageSize : 10
+  const safeSize = [5, 10, 50, 100].includes(pageSize) ? pageSize : 5
   const pageCount = Math.max(1, Math.ceil(totalItems / safeSize))
   const safePage = Math.min(Math.max(1, page), pageCount)
   const start = totalItems === 0 ? 0 : (safePage - 1) * safeSize + 1
@@ -90,6 +90,7 @@ export function DataPagination({
             onPageChange(1)
           }}
         >
+          <option value={5}>5</option>
           <option value={10}>10</option>
           <option value={50}>50</option>
           <option value={100}>100</option>

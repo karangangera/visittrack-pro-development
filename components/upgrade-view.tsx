@@ -347,7 +347,7 @@ export default function UpgradeView({
               {isPaid ? (
                 <button
                   type="button"
-                  className="primary-button full-button"
+                  className="primary-button"
                   disabled={payingPlan === plan.code}
                   onClick={() => void handleCheckout(plan)}
                 >

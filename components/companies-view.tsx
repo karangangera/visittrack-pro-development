@@ -40,7 +40,7 @@ export default function CompaniesView({
   const [editingCompany, setEditingCompany] = useState<CompanyItem | null>(null)
   const [deletingCompany, setDeletingCompany] = useState<CompanyItem | null>(null)
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 

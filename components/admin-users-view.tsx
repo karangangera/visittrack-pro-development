@@ -58,7 +58,7 @@ export default function AdminUsersView({
   const [signupFrom, setSignupFrom] = useState('')
   const [signupTo, setSignupTo] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')

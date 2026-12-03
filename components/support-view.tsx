@@ -47,7 +47,7 @@ export default function SupportView({
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
   const pageCount = Math.max(1, Math.ceil(tickets.length / pageSize))
   const safePage = Math.min(page, pageCount)
   const pagedTickets = tickets.slice((safePage - 1) * pageSize, safePage * pageSize)

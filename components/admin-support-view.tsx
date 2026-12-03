@@ -32,7 +32,7 @@ export default function AdminSupportView({ tickets }: { tickets: TicketRow[] }) 
   const [busyId, setBusyId] = useState('')
   const [msg, setMsg] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
 
   const filtered = filter === 'ALL' ? tickets : tickets.filter((t) => t.status === filter)
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))

@@ -32,7 +32,7 @@ export default function AdminPaymentsView({ payments }: { payments: PaymentItem[
   const [msg, setMsg] = useState('')
   const [busyId, setBusyId] = useState('')
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(5)
 
   const filtered = useMemo(
     () => (filter === 'ALL' ? payments : payments.filter((p) => p.status === filter)),

@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const sortBy = (sp.get('sortBy') || 'punchIn') as ReportSortField
   const sortDir = sp.get('sortDir') === 'asc' ? 'asc' : 'desc'
   const page = Number(sp.get('page') || 1)
-  const pageSize = Number(sp.get('pageSize') || 10)
+  const pageSize = Number(sp.get('pageSize') || 5)
   const canViewTeam = actor.isParent || canPerform(actor, 'reports.view_team')
   const memberFilter = canViewTeam ? (sp.get('memberId') || 'ALL') : 'SELF'
 
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
     sortBy,
     sortDir,
     page: Number.isFinite(page) ? page : 1,
-    pageSize: Number.isFinite(pageSize) ? pageSize : 10,
+    pageSize: Number.isFinite(pageSize) ? pageSize : 5,
     limitDays: historyLimitDays,
   })
 

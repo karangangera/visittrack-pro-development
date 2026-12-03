@@ -48,9 +48,9 @@ export default function AdminAuditView({
   failedPayments: FailedPaymentItem[]
 }) {
   const [auditPage, setAuditPage] = useState(1)
-  const [auditSize, setAuditSize] = useState(10)
+  const [auditSize, setAuditSize] = useState(5)
   const [errPage, setErrPage] = useState(1)
-  const [errSize, setErrSize] = useState(10)
+  const [errSize, setErrSize] = useState(5)
 
   const pagedAudits = audits.slice((auditPage - 1) * auditSize, auditPage * auditSize)
   const pagedErrors = errors.slice((errPage - 1) * errSize, errPage * errSize)
