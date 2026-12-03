@@ -7,8 +7,9 @@ if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.')
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 })
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const demos = [
-  { email: 'superadmin@visittrack.com', name: 'Samira Admin', password: 'Admin@123', role: 'SUPER_ADMIN' },
-  { email: 'rahul.sharma@visittrack.com', name: 'Rahul Sharma', password: 'Rep@123', role: 'FIELD_REP' },
+  { email: 'karangangera53@gmail.com', name: 'Karan Gangera (Super Admin)', password: 'Sadmin@1234', role: 'SUPER_ADMIN', mustChangePassword: true },
+  { email: 'superadmin@visittrack.com', name: 'Samira Admin', password: 'Admin@123', role: 'SUPER_ADMIN', mustChangePassword: false },
+  { email: 'rahul.sharma@visittrack.com', name: 'Rahul Sharma', password: 'Rep@123', role: 'FIELD_REP', mustChangePassword: false },
 ]
 const demoCompanies = [
   { name: 'Tata Consultancy Services', contact: 'Ananya Sharma', phone: '+91 98765 43210', address: 'Nirmal Building, Nariman Point', city: 'Mumbai, Maharashtra', priority: 'HIGH' },
@@ -23,11 +24,11 @@ try {
   const clients = await Promise.all(demos.map(async (demo) => {
     const passwordHash = await hash(demo.password, 12)
     const { rows } = await pool.query(
-      `INSERT INTO visittrack_users (email, name, password_hash, role, daily_target, streak_days, trial_days_left)
-       VALUES ($1, $2, $3, $4::visittrack_role, 4, 5, 60)
+      `INSERT INTO visittrack_users (email, name, password_hash, role, must_change_password, daily_target, streak_days, trial_days_left)
+       VALUES ($1, $2, $3, $4::visittrack_role, $5, 4, 5, 60)
        ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = TRUE, updated_at = now()
        RETURNING id, email`,
-      [demo.email, demo.name, passwordHash, demo.role],
+      [demo.email, demo.name, passwordHash, demo.role, Boolean(demo.mustChangePassword)],
     )
     const user = rows[0]
     await pool.query(
@@ -43,8 +44,8 @@ try {
   for (const company of demoCompanies) {
     let result = await pool.query('SELECT id FROM visittrack_companies WHERE user_id = $1 AND name = $2 LIMIT 1', [rep.id, company.name])
     if (!result.rows[0]) result = await pool.query(
-      `INSERT INTO visittrack_companies (user_id, name, contact_person, phone, address, city, priority)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::visittrack_priority) RETURNING id`,
+      `INSERT INTO visittrack_companies (user_id, tenant_id, name, contact_person, phone, address, city, priority)
+       VALUES ($1, $1, $2, $3, $4, $5, $6, $7::visittrack_priority) RETURNING id`,
       [rep.id, company.name, company.contact, company.phone, company.address, company.city, company.priority],
     )
     companyIds.push(result.rows[0].id)
@@ -58,8 +59,8 @@ try {
   if (!existingToday.rows.length) {
     for (const record of records) {
       await pool.query(
-        `INSERT INTO visittrack_punch_records (user_id, company_id, date_ist, punch_in, punch_out, duration_seconds, duration_minutes, break_seconds, status, work_note)
-         VALUES ($1, $2, $3, ($3::date + $4::time) AT TIME ZONE 'Asia/Kolkata', ($3::date + $5::time) AT TIME ZONE 'Asia/Kolkata', $6, $7, $8, 'COMPLETED', $9)`,
+        `INSERT INTO visittrack_punch_records (user_id, tenant_id, company_id, date_ist, punch_in, punch_out, duration_seconds, duration_minutes, break_seconds, status, work_note)
+         VALUES ($1, $1, $2, $3, ($3::date + $4::time) AT TIME ZONE 'Asia/Kolkata', ($3::date + $5::time) AT TIME ZONE 'Asia/Kolkata', $6, $7, $8, 'COMPLETED', $9)`,
         [rep.id, record.companyId, today, record.start, record.end, record.duration, Math.round(record.duration / 60), record.breakSeconds, record.note],
       )
     }
@@ -73,7 +74,7 @@ try {
       )
     }
   }
-  console.log('VisitTrack development seed is ready.')
+  console.log('Trackzy development seed is ready.')
   console.log('Demo sign-in: superadmin@visittrack.com / Admin@123')
   console.log('Demo sign-in: rahul.sharma@visittrack.com / Rep@123')
 } finally {
