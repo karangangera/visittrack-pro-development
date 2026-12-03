@@ -1,4 +1,18 @@
-export type TeamRoleKey = 'FIELD_REP' | 'SENIOR_REP' | 'SUPERVISOR' | 'CUSTOM'
+export type TeamRoleKey = 'FIELD_REP' | 'SENIOR_REP' | 'SUPERVISOR' | 'ACCOUNTANT' | 'CA' | 'CUSTOM'
+
+export function normalizeTeamRole(raw: string | null | undefined, fallback: TeamRoleKey = 'FIELD_REP'): TeamRoleKey {
+  if (
+    raw === 'FIELD_REP' ||
+    raw === 'SENIOR_REP' ||
+    raw === 'SUPERVISOR' ||
+    raw === 'ACCOUNTANT' ||
+    raw === 'CA' ||
+    raw === 'CUSTOM'
+  ) {
+    return raw
+  }
+  return fallback
+}
 
 export const DEFAULT_NEW_MEMBER_PAGES = ['upgrade', 'billing', 'usage', 'team'] as const
 
@@ -169,6 +183,7 @@ export const TEAM_ROLE_PRESETS: Record<Exclude<TeamRoleKey, 'CUSTOM'>, RolePrese
       'visits.view',
       'visits.create',
       'visits.update',
+      'visits.delete',
       'visits.approve',
       'reports.view_own',
       'reports.view_team',
@@ -188,7 +203,144 @@ export const TEAM_ROLE_PRESETS: Record<Exclude<TeamRoleKey, 'CUSTOM'>, RolePrese
       'settings.manage',
     ],
   },
+  ACCOUNTANT: {
+    key: 'ACCOUNTANT',
+    name: 'Accountant',
+    tagline: 'Access to billing, invoices, usage quotas, team reports, exports & Excel conversion tools.',
+    pages: ['reports', 'convert', 'upgrade', 'billing', 'usage', 'team'],
+    actions: [
+      'reports.view_own',
+      'reports.view_team',
+      'reports.export',
+      'convert.use',
+      'convert.download',
+      'team.view',
+      'upgrade.view',
+      'billing.view',
+      'usage.view',
+    ],
+  },
+  CA: {
+    key: 'CA',
+    name: 'CA',
+    tagline: 'Chartered Accountant access to financial invoices, company directory, team visit audits & Excel exports.',
+    pages: ['companies', 'reports', 'convert', 'performance', 'upgrade', 'billing', 'usage', 'team'],
+    actions: [
+      'companies.view',
+      'companies.export',
+      'reports.view_own',
+      'reports.view_team',
+      'reports.export',
+      'convert.use',
+      'convert.download',
+      'team.view',
+      'upgrade.view',
+      'billing.view',
+      'usage.view',
+    ],
+  },
 }
+
+export type PermissionMatrixRow = {
+  pageKey: TeamPageKey
+  label: string
+  viewActions: TeamActionKey[]
+  addAction?: TeamActionKey
+  updateAction?: TeamActionKey
+  deleteAction?: TeamActionKey
+  extraActions?: { key: TeamActionKey; label: string }[]
+  defaultChecked?: boolean
+}
+
+export const TEAM_PERMISSION_MATRIX_ROWS: PermissionMatrixRow[] = [
+  {
+    pageKey: 'dashboard',
+    label: 'Dashboard',
+    viewActions: ['visits.view'],
+    addAction: 'visits.create',
+    updateAction: 'visits.update',
+    deleteAction: 'visits.delete',
+  },
+  {
+    pageKey: 'companies',
+    label: 'Companies',
+    viewActions: ['companies.view'],
+    addAction: 'companies.create',
+    updateAction: 'companies.update',
+    deleteAction: 'companies.delete',
+    extraActions: [{ key: 'companies.export', label: 'Export' }],
+  },
+  {
+    pageKey: 'reports',
+    label: 'Reports',
+    viewActions: ['reports.view_own'],
+    updateAction: 'visits.approve',
+    deleteAction: 'visits.delete',
+    extraActions: [
+      { key: 'reports.view_team', label: 'Team View' },
+      { key: 'reports.export', label: 'Export' },
+    ],
+  },
+  {
+    pageKey: 'convert',
+    label: 'Convert to Excel',
+    viewActions: [],
+    addAction: 'convert.use',
+    extraActions: [{ key: 'convert.download', label: 'Download' }],
+  },
+  {
+    pageKey: 'follow_ups',
+    label: 'Follow-ups',
+    viewActions: ['followups.view'],
+    addAction: 'followups.create',
+    updateAction: 'followups.update',
+    deleteAction: 'followups.delete',
+  },
+  {
+    pageKey: 'performance',
+    label: 'Performance',
+    viewActions: [],
+  },
+  {
+    pageKey: 'upgrade',
+    label: 'Upgrade Plans',
+    viewActions: ['upgrade.view'],
+    defaultChecked: true,
+  },
+  {
+    pageKey: 'billing',
+    label: 'Billing & Invoices',
+    viewActions: ['billing.view'],
+    defaultChecked: true,
+  },
+  {
+    pageKey: 'usage',
+    label: 'Usage & Quotas',
+    viewActions: ['usage.view'],
+    defaultChecked: true,
+  },
+  {
+    pageKey: 'team',
+    label: 'Team',
+    viewActions: ['team.view'],
+    addAction: 'team.invite',
+    updateAction: 'team.manage_permissions',
+    deleteAction: 'team.remove',
+    defaultChecked: true,
+  },
+  {
+    pageKey: 'support',
+    label: 'Help & Support',
+    viewActions: [],
+    addAction: 'support.use',
+  },
+  {
+    pageKey: 'settings',
+    label: 'Settings',
+    viewActions: [],
+    updateAction: 'settings.manage',
+  },
+]
 
 const VALID_PAGE_SET = new Set<string>(TEAM_PAGE_DEFS.map((p) => p.key))
 const VALID_ACTION_SET = new Set<string>(TEAM_ACTION_DEFS.map((a) => a.key))
@@ -236,10 +388,10 @@ export function buildInitialNewMemberPermissions(
 }
 
 export function parseTeamPermissions(rawJson: string | null | undefined, teamRoleRaw?: string | null): StoredTeamPermissions {
-  const fallbackBase: Exclude<TeamRoleKey, 'CUSTOM'> =
-    teamRoleRaw === 'SENIOR_REP' || teamRoleRaw === 'SUPERVISOR' ? teamRoleRaw : 'FIELD_REP'
+  const norm = normalizeTeamRole(teamRoleRaw, 'FIELD_REP')
+  const fallbackBase: Exclude<TeamRoleKey, 'CUSTOM'> = norm === 'CUSTOM' ? 'FIELD_REP' : norm
   if (!rawJson) {
-    return buildInitialNewMemberPermissions(fallbackBase)
+    return norm === 'CUSTOM' ? buildInitialNewMemberPermissions('DEFAULT_ONLY') : buildInitialNewMemberPermissions(fallbackBase)
   }
   try {
     const parsed = JSON.parse(rawJson) as {
@@ -247,8 +399,8 @@ export function parseTeamPermissions(rawJson: string | null | undefined, teamRol
       pages?: unknown[]
       actions?: unknown[]
     }
-    const baseRole: Exclude<TeamRoleKey, 'CUSTOM'> =
-      parsed.baseRole === 'SENIOR_REP' || parsed.baseRole === 'SUPERVISOR' ? parsed.baseRole : fallbackBase
+    const parsedBase = normalizeTeamRole(parsed.baseRole, fallbackBase)
+    const baseRole: Exclude<TeamRoleKey, 'CUSTOM'> = parsedBase === 'CUSTOM' ? fallbackBase : parsedBase
     const pages = Array.isArray(parsed.pages)
       ? Array.from(new Set(parsed.pages.filter((x): x is TeamPageKey => typeof x === 'string' && VALID_PAGE_SET.has(x))))
       : [...TEAM_ROLE_PRESETS[baseRole].pages]

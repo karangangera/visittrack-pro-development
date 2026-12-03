@@ -8,10 +8,11 @@ import { DataPagination, showToast } from '@/components/ui-feedback'
 import {
   buildInitialNewMemberPermissions,
   countCustomizations,
-  DEFAULT_NEW_MEMBER_PAGES,
+  PermissionMatrixRow,
   StoredTeamPermissions,
   TEAM_ACTION_DEFS,
   TEAM_PAGE_DEFS,
+  TEAM_PERMISSION_MATRIX_ROWS,
   TEAM_ROLE_PRESETS,
   TeamActionKey,
   TeamPageKey,
@@ -41,6 +42,15 @@ type AuditRow = {
   createdAt: string
 }
 
+const ROLE_OPTIONS: { value: TeamRoleKey; label: string }[] = [
+  { value: 'FIELD_REP', label: 'Field Rep' },
+  { value: 'SENIOR_REP', label: 'Senior Rep' },
+  { value: 'SUPERVISOR', label: 'Supervisor' },
+  { value: 'ACCOUNTANT', label: 'Accountant' },
+  { value: 'CA', label: 'CA' },
+  { value: 'CUSTOM', label: 'Custom' },
+]
+
 const icon = (name: string) => (
   <span aria-hidden="true" className="material-symbols-outlined">
     {name}
@@ -50,7 +60,179 @@ const icon = (name: string) => (
 const fmt = (seconds: number) =>
   `${String(Math.floor(Math.max(0, seconds) / 3600)).padStart(2, '0')}:${String(Math.floor((Math.max(0, seconds) % 3600) / 60)).padStart(2, '0')}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`
 
-const ACTION_MODULES = Array.from(new Set(TEAM_ACTION_DEFS.map((a) => a.module)))
+function getRowActionKeys(row: PermissionMatrixRow): TeamActionKey[] {
+  const keys: TeamActionKey[] = [...row.viewActions]
+  if (row.addAction) keys.push(row.addAction)
+  if (row.updateAction) keys.push(row.updateAction)
+  if (row.deleteAction) keys.push(row.deleteAction)
+  if (row.extraActions) {
+    for (const ex of row.extraActions) keys.push(ex.key)
+  }
+  return keys
+}
+
+function PermissionMatrixTable({
+  draft,
+  onChange,
+  onManualEdit,
+}: {
+  draft: StoredTeamPermissions
+  onChange: (next: StoredTeamPermissions) => void
+  onManualEdit?: () => void
+}) {
+  const pageSet = new Set(draft.pages)
+  const actionSet = new Set(draft.actions)
+
+  function toggleView(row: PermissionMatrixRow, checked: boolean) {
+    const nextPages = new Set(draft.pages)
+    const nextActions = new Set(draft.actions)
+    if (checked) {
+      nextPages.add(row.pageKey)
+      for (const k of row.viewActions) nextActions.add(k)
+    } else {
+      nextPages.delete(row.pageKey)
+      for (const k of getRowActionKeys(row)) nextActions.delete(k)
+    }
+    onChange({ ...draft, pages: Array.from(nextPages), actions: Array.from(nextActions) })
+    onManualEdit?.()
+  }
+
+  function toggleActionCell(row: PermissionMatrixRow, actionKey: TeamActionKey, checked: boolean) {
+    const nextPages = new Set(draft.pages)
+    const nextActions = new Set(draft.actions)
+    if (checked) {
+      nextActions.add(actionKey)
+      nextPages.add(row.pageKey)
+      for (const vk of row.viewActions) nextActions.add(vk)
+    } else {
+      nextActions.delete(actionKey)
+    }
+    onChange({ ...draft, pages: Array.from(nextPages), actions: Array.from(nextActions) })
+    onManualEdit?.()
+  }
+
+  function toggleAllView(checked: boolean) {
+    if (checked) {
+      const nextPages = new Set<TeamPageKey>(TEAM_PERMISSION_MATRIX_ROWS.map((r) => r.pageKey))
+      const nextActions = new Set(draft.actions)
+      for (const r of TEAM_PERMISSION_MATRIX_ROWS) {
+        for (const vk of r.viewActions) nextActions.add(vk)
+      }
+      onChange({ ...draft, pages: Array.from(nextPages), actions: Array.from(nextActions) })
+    } else {
+      onChange({ ...draft, pages: [], actions: [] })
+    }
+    onManualEdit?.()
+  }
+
+  const allViewChecked = TEAM_PERMISSION_MATRIX_ROWS.every((r) => pageSet.has(r.pageKey))
+
+  return (
+    <div className="table-wrap perm-matrix-wrap">
+      <table className="perm-matrix-table">
+        <thead>
+          <tr>
+            <th>PAGE NAME</th>
+            <th className="perm-col-check">
+              <label className="perm-th-check">
+                <input
+                  type="checkbox"
+                  checked={allViewChecked}
+                  onChange={(e) => toggleAllView(e.target.checked)}
+                />
+                <span>VIEW</span>
+              </label>
+            </th>
+            <th className="perm-col-check">ADD</th>
+            <th className="perm-col-check">UPDATE</th>
+            <th className="perm-col-check">DELETE</th>
+            <th>SPECIAL / EXPORT / APPROVE</th>
+          </tr>
+        </thead>
+        <tbody>
+          {TEAM_PERMISSION_MATRIX_ROWS.map((row) => {
+            const viewChecked = pageSet.has(row.pageKey)
+            const def = TEAM_PAGE_DEFS.find((p) => p.key === row.pageKey)
+            return (
+              <tr key={row.pageKey} className={viewChecked ? 'perm-row-active' : 'perm-row-muted'}>
+                <td>
+                  <div className="perm-page-cell">
+                    {def && <span className="perm-page-ico">{icon(def.icon)}</span>}
+                    <strong>{row.label}</strong>
+                    {row.defaultChecked && <span className="perm-badge-default">Default</span>}
+                  </div>
+                </td>
+                <td className="perm-col-check">
+                  <input
+                    type="checkbox"
+                    aria-label={`${row.label} View`}
+                    checked={viewChecked}
+                    onChange={(e) => toggleView(row, e.target.checked)}
+                  />
+                </td>
+                <td className="perm-col-check">
+                  {row.addAction ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${row.label} Add`}
+                      checked={actionSet.has(row.addAction)}
+                      onChange={(e) => toggleActionCell(row, row.addAction!, e.target.checked)}
+                    />
+                  ) : (
+                    <span className="perm-dash">—</span>
+                  )}
+                </td>
+                <td className="perm-col-check">
+                  {row.updateAction ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${row.label} Update`}
+                      checked={actionSet.has(row.updateAction)}
+                      onChange={(e) => toggleActionCell(row, row.updateAction!, e.target.checked)}
+                    />
+                  ) : (
+                    <span className="perm-dash">—</span>
+                  )}
+                </td>
+                <td className="perm-col-check">
+                  {row.deleteAction ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${row.label} Delete`}
+                      checked={actionSet.has(row.deleteAction)}
+                      onChange={(e) => toggleActionCell(row, row.deleteAction!, e.target.checked)}
+                    />
+                  ) : (
+                    <span className="perm-dash">—</span>
+                  )}
+                </td>
+                <td>
+                  {row.extraActions && row.extraActions.length > 0 ? (
+                    <div className="perm-extra-checks">
+                      {row.extraActions.map((ex) => (
+                        <label key={ex.key} className="perm-extra-pill">
+                          <input
+                            type="checkbox"
+                            aria-label={`${row.label} ${ex.label}`}
+                            checked={actionSet.has(ex.key)}
+                            onChange={(e) => toggleActionCell(row, ex.key, e.target.checked)}
+                          />
+                          <span>{ex.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="perm-dash">—</span>
+                  )}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 export default function TeamView({
   hasAccess,
@@ -78,8 +260,8 @@ export default function TeamView({
   const router = useRouter()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<'CUSTOM' | Exclude<TeamRoleKey, 'CUSTOM'>>('CUSTOM')
-  const [copyOnInviteId, setCopyOnInviteId] = useState('')
+  const [inviteRole, setInviteRole] = useState<TeamRoleKey>('CUSTOM')
+  const [invitePerms, setInvitePerms] = useState<StoredTeamPermissions>(() => buildInitialNewMemberPermissions('DEFAULT_ONLY'))
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<'ALL' | TeamRoleKey>('ALL')
 
@@ -115,10 +297,15 @@ export default function TeamView({
       <section className="locked-feature-card">
         <span className="locked-icon">{icon('lock')}</span>
         <h2>Team Management is a Plus &amp; Pro Feature</h2>
-        <p>Invite field reps under your shared workspace, enforce granular permissions, and view team visit reports.</p>
+        <p>Invite team members under your shared workspace, enforce granular permissions, and view team visit reports.</p>
         <Link href="/upgrade" className="primary-button">{icon('workspace_premium')} Upgrade Plan</Link>
       </section>
     )
+  }
+
+  function handleInviteRoleChange(role: TeamRoleKey) {
+    setInviteRole(role)
+    setInvitePerms(role === 'CUSTOM' ? buildInitialNewMemberPermissions('DEFAULT_ONLY') : buildInitialNewMemberPermissions(role))
   }
 
   const activeLiveCount = members.filter((m) => Boolean(m.activeCompany)).length
@@ -151,7 +338,7 @@ export default function TeamView({
         <div className="team-kpi-card">
           <small>LIVE PUNCHED IN</small>
           <strong className="numeric">{activeLiveCount}</strong>
-          <span>Active field reps right now</span>
+          <span>Active team reps right now</span>
         </div>
         <div className="team-kpi-card">
           <small>SECURITY VERSION</small>
@@ -174,12 +361,13 @@ export default function TeamView({
                 name,
                 email,
                 rolePreset: inviteRole,
-                copyFromMemberId: copyOnInviteId || undefined,
+                permissions: invitePerms,
               })
               setName('')
               setEmail('')
+              handleInviteRoleChange('CUSTOM')
               if (res.temporaryPassword) setTempPwd(res.temporaryPassword)
-              setMsg('Team member added with default workspace pages enabled.')
+              setMsg('Team member created with the selected permissions.')
               showToast({ type: 'success', title: 'Team Member Invited', message: 'Member added to your shared workspace.' })
               router.refresh()
             } catch (err) {
@@ -193,14 +381,15 @@ export default function TeamView({
             <div>
               <h2>Invite Team Member ({members.length} / {limit ?? '∞'} seats used)</h2>
               <p>
-                New members automatically get access to <strong>Upgrade Plans</strong>, <strong>Billing &amp; Invoices</strong>, <strong>Usage &amp; Quotas</strong>, and <strong>Team</strong> plus their chosen Role Preset.
+                Select a role or customize page-level <strong>View</strong>, <strong>Add</strong>, <strong>Update</strong>, and <strong>Delete</strong> checkboxes below.
+                <strong> Upgrade Plans</strong>, <strong>Billing &amp; Invoices</strong>, <strong>Usage &amp; Quotas</strong>, and <strong>Team</strong> are enabled by default.
               </p>
             </div>
             <button type="submit" className="primary-button" disabled={busy || (limit !== null && members.length >= limit)}>
               {icon('person_add')} {busy ? 'Adding…' : 'Invite Member'}
             </button>
           </div>
-          <div className="profile-grid">
+          <div className="profile-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: '16px' }}>
             <label>
               <span>Member Name <span className="req-star">*</span></span>
               <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arjun Verma" />
@@ -210,29 +399,29 @@ export default function TeamView({
               <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="arjun@company.com" />
             </label>
             <label>
-              <span>Starting Role Preset</span>
+              <span>Select Role</span>
               <select
+                aria-label="Select Role"
                 value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'CUSTOM' | Exclude<TeamRoleKey, 'CUSTOM'>)}
-                disabled={Boolean(copyOnInviteId)}
+                onChange={(e) => handleInviteRoleChange(e.target.value as TeamRoleKey)}
               >
-                <option value="CUSTOM">Default New Member (Upgrade, Billing, Usage &amp; Team only)</option>
-                <option value="FIELD_REP">Field Rep Preset (Dashboard, Companies, Reports, Follow-ups + Defaults)</option>
-                <option value="SENIOR_REP">Senior Rep Preset (Create/Edit + Excel + Defaults)</option>
-                <option value="SUPERVISOR">Supervisor Preset (Full Team Reports &amp; Approvals)</option>
-              </select>
-            </label>
-            <label>
-              <span>Or Clone Access From Existing Member</span>
-              <select value={copyOnInviteId} onChange={(e) => setCopyOnInviteId(e.target.value)}>
-                <option value="">Use selected role preset</option>
-                {members.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    Clone from {m.name} ({m.teamRole})
-                  </option>
+                {ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
             </label>
+          </div>
+
+          <div className="perm-invite-matrix-block">
+            <div className="perm-invite-matrix-head">
+              <strong>Page &amp; Action Permissions ({invitePerms.pages.length}/{TEAM_PAGE_DEFS.length} pages · {invitePerms.actions.length} actions)</strong>
+              <small>Pages without View permission are hidden from the member&apos;s navbar and blocked on direct access.</small>
+            </div>
+            <PermissionMatrixTable
+              draft={invitePerms}
+              onChange={setInvitePerms}
+              onManualEdit={() => setInviteRole('CUSTOM')}
+            />
           </div>
         </form>
       )}
@@ -263,7 +452,7 @@ export default function TeamView({
               )}
             </div>
             <div className="filter-pills">
-              {(['ALL', 'FIELD_REP', 'SENIOR_REP', 'SUPERVISOR', 'CUSTOM'] as const).map((rf) => (
+              {(['ALL', 'FIELD_REP', 'SENIOR_REP', 'SUPERVISOR', 'ACCOUNTANT', 'CA', 'CUSTOM'] as const).map((rf) => (
                 <button
                   type="button"
                   key={rf}
@@ -307,8 +496,12 @@ export default function TeamView({
                     <td>
                       <span className="pro-badge">{m.teamRole.replace('_', ' ')}</span>
                       <br />
-                      <small className={diff.isCustomized ? 'perm-badge-custom' : 'perm-badge-inherited'}>
-                        {diff.isCustomized ? `${overrideCount} custom override(s)` : `Inherited from ${m.permissions.baseRole.replace('_', ' ')}`}
+                      <small className={m.teamRole === 'CUSTOM' || diff.isCustomized ? 'perm-badge-custom' : 'perm-badge-inherited'}>
+                        {m.teamRole === 'CUSTOM'
+                          ? `${m.permissions.pages.length} custom page(s)`
+                          : diff.isCustomized
+                            ? `${overrideCount} custom override(s)`
+                            : `Role preset`}
                       </small>
                     </td>
                     <td>
@@ -416,7 +609,6 @@ export default function TeamView({
       {editingMember && (
         <PermissionStudioModal
           member={editingMember}
-          allMembers={members}
           onClose={() => setEditingMember(null)}
           onSaved={() => {
             setEditingMember(null)
@@ -430,12 +622,10 @@ export default function TeamView({
 
 function PermissionStudioModal({
   member,
-  allMembers,
   onClose,
   onSaved,
 }: {
   member: TeamMemberRow
-  allMembers: TeamMemberRow[]
   onClose: () => void
   onSaved: () => void
 }) {
@@ -445,14 +635,11 @@ function PermissionStudioModal({
     pages: [...member.permissions.pages],
     actions: [...member.permissions.actions],
   }))
-  const [activeTab, setActiveTab] = useState<'pages' | 'actions' | 'review'>('pages')
-  const [cloneSourceId, setCloneSourceId] = useState('')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
 
-  const basePreset = TEAM_ROLE_PRESETS[draft.baseRole]
   const diff = useMemo(() => countCustomizations(draft), [draft])
-  const effectiveRole: TeamRoleKey = diff.isCustomized ? 'CUSTOM' : selectedRole === 'CUSTOM' ? draft.baseRole : selectedRole
+  const effectiveRole: TeamRoleKey = selectedRole === 'CUSTOM' ? 'CUSTOM' : diff.isCustomized ? 'CUSTOM' : selectedRole
 
   const sensitiveGranted = useMemo(
     () =>
@@ -463,55 +650,13 @@ function PermissionStudioModal({
     [draft.actions],
   )
 
-  function applyPreset(presetKey: Exclude<TeamRoleKey, 'CUSTOM'>) {
-    const next = buildInitialNewMemberPermissions(presetKey)
-    setSelectedRole(presetKey)
-    setDraft(next)
-    setCloneSourceId('')
-  }
-
-  function togglePage(pageKey: TeamPageKey) {
-    setDraft((cur) => {
-      const exists = cur.pages.includes(pageKey)
-      return {
-        ...cur,
-        pages: exists ? cur.pages.filter((p) => p !== pageKey) : [...cur.pages, pageKey],
-      }
-    })
-  }
-
-  function toggleAction(actionKey: TeamActionKey) {
-    setDraft((cur) => {
-      const exists = cur.actions.includes(actionKey)
-      return {
-        ...cur,
-        actions: exists ? cur.actions.filter((a) => a !== actionKey) : [...cur.actions, actionKey],
-      }
-    })
-  }
-
-  function toggleModuleAll(moduleName: string, enable: boolean) {
-    const modKeys = TEAM_ACTION_DEFS.filter((a) => a.module === moduleName).map((a) => a.key)
-    setDraft((cur) => {
-      const next = new Set(cur.actions)
-      for (const k of modKeys) {
-        if (enable) next.add(k)
-        else next.delete(k)
-      }
-      return { ...cur, actions: Array.from(next) }
-    })
-  }
-
-  function cloneFrom(sourceId: string) {
-    setCloneSourceId(sourceId)
-    const src = allMembers.find((m) => m.id === sourceId)
-    if (!src) return
-    setSelectedRole(src.teamRole)
-    setDraft({
-      baseRole: src.permissions.baseRole,
-      pages: [...src.permissions.pages],
-      actions: [...src.permissions.actions],
-    })
+  function handleRoleChange(role: TeamRoleKey) {
+    setSelectedRole(role)
+    if (role === 'CUSTOM') {
+      setDraft(buildInitialNewMemberPermissions('DEFAULT_ONLY'))
+    } else {
+      setDraft(buildInitialNewMemberPermissions(role))
+    }
   }
 
   async function handleSave() {
@@ -526,7 +671,7 @@ function PermissionStudioModal({
       showToast({
         type: 'success',
         title: 'Permissions Updated',
-        message: `Access saved (Security v${res.teamPermissionVersion}). All child team sessions were logged out; your session stays active.`,
+        message: `Access saved (Security v${res.teamPermissionVersion}). All team member sessions were logged out; your session stays active.`,
       })
       onSaved()
     } catch (e) {
@@ -555,200 +700,64 @@ function PermissionStudioModal({
             <div>
               <h2 style={{ margin: 0 }}>{member.name}</h2>
               <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#65736F' }}>
-                {member.email} · Base Role: <strong>{draft.baseRole.replace('_', ' ')}</strong>
-                {diff.isCustomized && <span className="perm-badge-custom" style={{ marginLeft: '8px' }}>Customized</span>}
+                {member.email} · Current Role: <strong>{effectiveRole.replace('_', ' ')}</strong>
               </p>
             </div>
           </div>
           <div className="perm-studio-tools">
-            <select
-              aria-label="Clone permissions from member"
-              value={cloneSourceId}
-              onChange={(e) => cloneFrom(e.target.value)}
-            >
-              <option value="">Clone from teammate…</option>
-              {allMembers
-                .filter((m) => m.id !== member.id)
-                .map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ({m.teamRole})
-                  </option>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', fontWeight: 600 }}>
+              <span>Role:</span>
+              <select
+                aria-label="Select Role"
+                value={selectedRole}
+                onChange={(e) => handleRoleChange(e.target.value as TeamRoleKey)}
+              >
+                {ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
-            </select>
+              </select>
+            </label>
             <button
               type="button"
               className="map-button"
               style={{ flex: 'none' }}
-              onClick={() => applyPreset(draft.baseRole)}
+              onClick={() => handleRoleChange(draft.baseRole)}
             >
-              {icon('restart_alt')} Reset to Role
+              {icon('restart_alt')} Reset to {TEAM_ROLE_PRESETS[draft.baseRole]?.name || 'Preset'}
             </button>
           </div>
         </div>
 
-        {/* Role Preset Switcher */}
-        <div className="perm-role-grid">
-          {(['FIELD_REP', 'SENIOR_REP', 'SUPERVISOR'] as const).map((rk) => {
-            const preset = TEAM_ROLE_PRESETS[rk]
-            const active = draft.baseRole === rk && !diff.isCustomized
-            return (
-              <button
-                type="button"
-                key={rk}
-                className={`perm-role-card ${active ? 'perm-role-active' : ''}`}
-                onClick={() => applyPreset(rk)}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{preset.name}</strong>
-                  {active && icon('check_circle')}
-                </div>
-                <small>{preset.tagline}</small>
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Section tabs */}
-        <div className="perm-studio-tabs">
-          <button type="button" className={activeTab === 'pages' ? 'filter-active' : ''} onClick={() => setActiveTab('pages')}>
-            {icon('web')} Page Visibility ({draft.pages.length}/{TEAM_PAGE_DEFS.length})
-          </button>
-          <button type="button" className={activeTab === 'actions' ? 'filter-active' : ''} onClick={() => setActiveTab('actions')}>
-            {icon('checklist')} Module Actions ({draft.actions.length}/{TEAM_ACTION_DEFS.length})
-          </button>
-          <button type="button" className={activeTab === 'review' ? 'filter-active' : ''} onClick={() => setActiveTab('review')}>
-            {icon('verified_user')} Summary &amp; Security ({diff.addedPages.length + diff.removedPages.length + diff.addedActions.length + diff.removedActions.length} changes)
-          </button>
-        </div>
-
-        {err && <div className="action-error" role="alert">{icon('error')}<span>{err}</span></div>}
+        {err && <div className="action-error" role="alert" style={{ margin: '10px 24px 0' }}>{icon('error')}<span>{err}</span></div>}
 
         <div className="perm-studio-body">
-          {activeTab === 'pages' && (
-            <div className="perm-pages-grid">
-              {TEAM_PAGE_DEFS.map((p) => {
-                const enabled = draft.pages.includes(p.key)
-                const baseHas = basePreset.pages.includes(p.key)
-                const isDefaultPage = (DEFAULT_NEW_MEMBER_PAGES as readonly string[]).includes(p.key)
-                const isCustomDiff = enabled !== baseHas
-                return (
-                  <label key={p.key} className={`perm-toggle-card ${enabled ? 'perm-on' : 'perm-off'}`}>
-                    <div className="perm-toggle-meta">
-                      <span className="perm-toggle-icon">{icon(p.icon)}</span>
-                      <div>
-                        <strong>{p.label}</strong>
-                        <small>{p.module}</small>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {isDefaultPage && <span className="perm-badge-default">Default</span>}
-                      <span className={isCustomDiff ? 'perm-badge-custom' : 'perm-badge-inherited'}>
-                        {isCustomDiff ? 'Custom' : 'Role'}
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={enabled}
-                        onChange={() => togglePage(p.key)}
-                        aria-label={`Allow page ${p.label}`}
-                      />
-                    </div>
-                  </label>
-                )
-              })}
-            </div>
-          )}
+          <div className="subscription-notice" style={{ marginBottom: 0 }}>
+            {icon('security')}
+            <span>
+              <strong>Security Notice:</strong> Only pages with <strong>View</strong> checked appear in this member&apos;s navbar. Saving logs out Team Members under your workspace only; you and other workspaces stay logged in.
+              {sensitiveGranted.length > 0 ? ` Sensitive actions active: ${sensitiveGranted.join(', ')}.` : ''}
+            </span>
+          </div>
 
-          {activeTab === 'actions' && (
-            <div className="perm-modules-stack">
-              {ACTION_MODULES.map((mod) => {
-                const defs = TEAM_ACTION_DEFS.filter((a) => a.module === mod)
-                const enabledCount = defs.filter((d) => draft.actions.includes(d.key)).length
-                const allOn = enabledCount === defs.length
-                return (
-                  <div key={mod} className="perm-module-box">
-                    <div className="perm-module-head">
-                      <div>
-                        <strong>{mod}</strong>
-                        <span>{enabledCount} / {defs.length} enabled</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="map-button"
-                        style={{ flex: 'none', minHeight: '26px', padding: '0 8px' }}
-                        onClick={() => toggleModuleAll(mod, !allOn)}
-                      >
-                        {allOn ? 'Disable All' : 'Enable All'}
-                      </button>
-                    </div>
-                    <div className="perm-actions-list">
-                      {defs.map((act) => {
-                        const checked = draft.actions.includes(act.key)
-                        const baseHas = basePreset.actions.includes(act.key)
-                        const isCustom = checked !== baseHas
-                        return (
-                          <label key={act.key} className="perm-action-row">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleAction(act.key)}
-                            />
-                            <span className="perm-action-type">{act.actionType}</span>
-                            <span style={{ flex: 1 }}>{act.label}</span>
-                            {act.sensitive && <span className="perm-badge-sensitive">Sensitive</span>}
-                            <span className={isCustom ? 'perm-badge-custom' : 'perm-badge-inherited'}>
-                              {isCustom ? 'Custom' : 'Inherited'}
-                            </span>
-                          </label>
-                        )
-                      })}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
-          {activeTab === 'review' && (
-            <div className="perm-review-box">
-              <div className="subscription-notice" style={{ marginBottom: '12px' }}>
-                {icon('security')}
-                <span>
-                  <strong>Tenant-Scoped Auto Logout:</strong> Saving permission changes increments your Team Security Version so every team member under your workspace must log in again with their refreshed permissions. Your own session and other workspaces remain completely untouched.
-                </span>
-              </div>
-              <div className="billing-summary-grid">
-                <div><small>FINAL ROLE TYPE</small><strong>{effectiveRole.replace('_', ' ')}</strong></div>
-                <div><small>VISIBLE PAGES</small><strong>{draft.pages.length} of {TEAM_PAGE_DEFS.length}</strong></div>
-                <div><small>ALLOWED ACTIONS</small><strong>{draft.actions.length} of {TEAM_ACTION_DEFS.length}</strong></div>
-                <div><small>SENSITIVE GRANTS</small><strong>{sensitiveGranted.length}</strong></div>
-              </div>
-              {sensitiveGranted.length > 0 && (
-                <p style={{ fontSize: '12px', color: '#B45309', marginTop: '12px', fontWeight: 600 }}>
-                  Sensitive actions enabled: {sensitiveGranted.join(', ')}
-                </p>
-              )}
-              {diff.isCustomized && (
-                <div style={{ marginTop: '12px', fontSize: '12px', color: '#405A53' }}>
-                  <strong>Overrides vs {draft.baseRole.replace('_', ' ')}:</strong>
-                  <ul style={{ margin: '6px 0 0 18px' }}>
-                    {diff.addedPages.length > 0 && <li>+ Pages added: {diff.addedPages.join(', ')}</li>}
-                    {diff.removedPages.length > 0 && <li>- Pages hidden: {diff.removedPages.join(', ')}</li>}
-                    {diff.addedActions.length > 0 && <li>+ Actions added: {diff.addedActions.join(', ')}</li>}
-                    {diff.removedActions.length > 0 && <li>- Actions removed: {diff.removedActions.join(', ')}</li>}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
+          <PermissionMatrixTable
+            draft={draft}
+            onChange={setDraft}
+            onManualEdit={() => setSelectedRole('CUSTOM')}
+          />
         </div>
 
         <div className="perm-studio-foot">
-          <button type="button" className="map-button" style={{ flex: 'none' }} onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="primary-button" style={{ flex: 'none' }} disabled={saving} onClick={handleSave}>
-            {icon('save')} {saving ? 'Saving & Invalidating Team Sessions…' : 'Save Access & Re-Authenticate Team'}
-          </button>
+          <span className="perm-summary-pill">
+            {draft.pages.length}/{TEAM_PAGE_DEFS.length} pages · {draft.actions.length} actions enabled
+          </span>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="map-button" style={{ flex: 'none' }} onClick={onClose}>
+              Cancel
+            </button>
+            <button type="button" className="primary-button" style={{ flex: 'none' }} disabled={saving} onClick={handleSave}>
+              {icon('save')} {saving ? 'Saving & Re-Authenticating Team…' : 'Save Permissions'}
+            </button>
+          </div>
         </div>
       </section>
     </div>

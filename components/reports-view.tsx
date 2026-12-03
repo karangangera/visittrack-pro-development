@@ -236,7 +236,7 @@ export default function ReportsView({
   const sortIndicator = (field: ReportSortField) =>
     sortBy === field ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''
 
-  const colCount = 9 + (canViewTeam ? 1 : 0) + (canApproveVisits || canDeleteVisits ? 1 : 0)
+  const colCount = 10 + (canViewTeam ? 1 : 0) + (canApproveVisits || canDeleteVisits ? 1 : 0)
 
   return (
     <section className="reports-view">
@@ -429,6 +429,7 @@ export default function ReportsView({
                     STATUS{sortIndicator('status')}
                   </button>
                 </th>
+                <th>APPROVAL</th>
                 <th>
                   <button type="button" className="sort-th" onClick={() => handleSort('workNote')}>
                     WORK NOTE{sortIndicator('workNote')}
@@ -439,7 +440,9 @@ export default function ReportsView({
               </tr>
             </thead>
             <tbody>
-              {report.rows.map((visit) => (
+              {report.rows.map((visit) => {
+                const approval = visit.approvalStatus || 'PENDING'
+                return (
                 <tr key={visit.id}>
                   <td className="numeric">{visit.dateIst}</td>
                   <td>
@@ -448,14 +451,6 @@ export default function ReportsView({
                   {canViewTeam && (
                     <td>
                       <strong>{visit.memberName || '—'}</strong>
-                      {visit.approvalStatus && (
-                        <>
-                          <br />
-                          <small className={`approval-tag approval-${visit.approvalStatus.toLowerCase()}`}>
-                            {visit.approvalStatus}
-                          </small>
-                        </>
-                      )}
                     </td>
                   )}
                   <td className="numeric">{timeIst(visit.punchIn)}</td>
@@ -465,6 +460,11 @@ export default function ReportsView({
                   <td>
                     <span className={`status-chip ${visit.status === 'COMPLETED' ? 'status-complete' : 'status-live'}`}>
                       {visit.status === 'COMPLETED' ? 'Completed' : 'In progress'}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`approval-tag approval-${approval.toLowerCase()}`}>
+                      {approval === 'APPROVED' ? 'Approved' : approval === 'REJECTED' ? 'Rejected' : 'Pending'}
                     </span>
                   </td>
                   <td>
@@ -495,6 +495,8 @@ export default function ReportsView({
                             <button
                               type="button"
                               title="Approve visit"
+                              aria-pressed={approval === 'APPROVED'}
+                              className={approval === 'APPROVED' ? 'action-btn-approved' : ''}
                               disabled={busyRowId === visit.id}
                               onClick={() => void handleApproval(visit.id, 'APPROVED')}
                             >
@@ -503,6 +505,8 @@ export default function ReportsView({
                             <button
                               type="button"
                               title="Reject visit"
+                              aria-pressed={approval === 'REJECTED'}
+                              className={approval === 'REJECTED' ? 'action-btn-rejected' : ''}
                               disabled={busyRowId === visit.id}
                               onClick={() => void handleApproval(visit.id, 'REJECTED')}
                             >
@@ -524,7 +528,8 @@ export default function ReportsView({
                     </td>
                   )}
                 </tr>
-              ))}
+                )
+              })}
               {report.rows.length === 0 && (
                 <tr>
                   <td colSpan={colCount} className="empty-row">

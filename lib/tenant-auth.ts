@@ -7,6 +7,7 @@ import { users, workspaceAuditLogs } from '@/lib/db/schema'
 import {
   getAllActionKeys,
   getAllPageKeys,
+  normalizeTeamRole,
   parseTeamPermissions,
   StoredTeamPermissions,
   TeamActionKey,
@@ -91,10 +92,7 @@ export async function getWorkspaceActor(): Promise<WorkspaceActor | null> {
   }
 
   const parsed = parseTeamPermissions(user.teamPermissionsJson, user.teamRole)
-  const resolvedRole: TeamRoleKey =
-    user.teamRole === 'CUSTOM' || user.teamRole === 'SENIOR_REP' || user.teamRole === 'SUPERVISOR'
-      ? user.teamRole
-      : 'FIELD_REP'
+  const resolvedRole: TeamRoleKey = normalizeTeamRole(user.teamRole, 'FIELD_REP')
 
   return {
     userId: user.id,

@@ -19,6 +19,7 @@ import { sendEmail } from '@/lib/email'
 import { assertFeatureAllowed, getMonthlyUsage, getUserEntitlements } from '@/lib/plans'
 import {
   buildInitialNewMemberPermissions,
+  normalizeTeamRole,
   parseTeamPermissions,
   StoredTeamPermissions,
   TeamRoleKey,
@@ -131,7 +132,6 @@ export async function inviteTeamMember(input: {
   email: string
   rolePreset?: TeamRoleKey
   permissions?: StoredTeamPermissions
-  copyFromMemberId?: string
 }) {
   const actor = await requireWorkspaceActor()
   assertCanPerform(actor, 'team.invite', 'You do not have permission to invite team members.')
@@ -160,28 +160,12 @@ export async function inviteTeamMember(input: {
     throw new Error('This email cannot be invited.')
   }
 
-  let resolvedRole: TeamRoleKey =
-    input.rolePreset === 'SENIOR_REP' || input.rolePreset === 'SUPERVISOR' || input.rolePreset === 'FIELD_REP'
-      ? input.rolePreset
-      : 'CUSTOM'
+  const resolvedRole: TeamRoleKey = normalizeTeamRole(input.rolePreset, 'CUSTOM')
   let resolvedPerms: StoredTeamPermissions = buildInitialNewMemberPermissions(
     resolvedRole === 'CUSTOM' ? 'DEFAULT_ONLY' : resolvedRole,
   )
 
-  if (input.copyFromMemberId && validUuid(input.copyFromMemberId)) {
-    const [source] = await db
-      .select({ teamRole: users.teamRole, teamPermissionsJson: users.teamPermissionsJson })
-      .from(users)
-      .where(and(eq(users.id, input.copyFromMemberId), eq(users.teamOwnerId, actor.tenantId), isNull(users.deletedAt)))
-      .limit(1)
-    if (source) {
-      resolvedPerms = parseTeamPermissions(source.teamPermissionsJson, source.teamRole)
-      resolvedRole =
-        source.teamRole === 'SENIOR_REP' || source.teamRole === 'SUPERVISOR' || source.teamRole === 'CUSTOM'
-          ? source.teamRole
-          : 'FIELD_REP'
-    }
-  } else if (input.permissions) {
+  if (input.permissions) {
     resolvedPerms = parseTeamPermissions(JSON.stringify(input.permissions), resolvedRole)
   }
 
@@ -262,7 +246,6 @@ export async function updateTeamMemberPermissions(input: {
   memberId: string
   teamRole: TeamRoleKey
   permissions?: StoredTeamPermissions
-  copyFromMemberId?: string
 }) {
   if (!validUuid(input.memberId)) throw new Error('Invalid team member.')
   const actor = await requireWorkspaceActor()
@@ -278,29 +261,10 @@ export async function updateTeamMemberPermissions(input: {
     .limit(1)
   if (!member) throw new Error('Team member not found in your workspace.')
 
-  let nextRole: TeamRoleKey =
-    input.teamRole === 'SENIOR_REP' || input.teamRole === 'SUPERVISOR' || input.teamRole === 'CUSTOM'
-      ? input.teamRole
-      : 'FIELD_REP'
-  let nextPerms: StoredTeamPermissions
-
-  if (input.copyFromMemberId && validUuid(input.copyFromMemberId)) {
-    const [source] = await db
-      .select({ teamRole: users.teamRole, teamPermissionsJson: users.teamPermissionsJson })
-      .from(users)
-      .where(and(eq(users.id, input.copyFromMemberId), eq(users.teamOwnerId, actor.tenantId), isNull(users.deletedAt)))
-      .limit(1)
-    if (!source) throw new Error('Source member not found in your workspace.')
-    nextPerms = parseTeamPermissions(source.teamPermissionsJson, source.teamRole)
-    nextRole =
-      source.teamRole === 'SENIOR_REP' || source.teamRole === 'SUPERVISOR' || source.teamRole === 'CUSTOM'
-        ? source.teamRole
-        : 'FIELD_REP'
-  } else if (input.permissions) {
-    nextPerms = parseTeamPermissions(JSON.stringify(input.permissions), nextRole)
-  } else {
-    nextPerms = buildInitialNewMemberPermissions(nextRole === 'CUSTOM' ? 'FIELD_REP' : nextRole)
-  }
+  const nextRole: TeamRoleKey = normalizeTeamRole(input.teamRole, 'CUSTOM')
+  const nextPerms: StoredTeamPermissions = input.permissions
+    ? parseTeamPermissions(JSON.stringify(input.permissions), nextRole)
+    : buildInitialNewMemberPermissions(nextRole === 'CUSTOM' ? 'DEFAULT_ONLY' : nextRole)
 
   const nextVersion = await db.transaction(async (tx) => {
     await tx

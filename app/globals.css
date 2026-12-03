@@ -494,10 +494,35 @@ html.dark .notif-popover,html.dark .swal-toast,html.dark .mobile-more-sheet,html
 .report-member-select { display:flex; flex-direction:column; gap:5px; }
 .report-member-select select { min-height:36px; border:1px solid #DED8CC; border-radius:9px; padding:6px 11px; font-size:11.5px; font-weight:600; color:#10302C; background:#fff; min-width:190px; }
 .report-member-select select:focus { outline:0; border-color:#0B4F4A; box-shadow:0 0 0 2px #0b4f4a18; }
-.approval-tag { display:inline-flex; align-items:center; gap:3px; padding:2px 7px; border-radius:99px; font-size:9px; font-weight:700; letter-spacing:.2px; margin-left:6px; }
+.approval-tag { display:inline-flex; align-items:center; gap:3px; padding:3px 9px; border-radius:99px; font-size:10px; font-weight:700; letter-spacing:.2px; margin-left:0; white-space:nowrap; }
 .approval-pending { background:#FEF3C7; color:#92400E; }
 .approval-approved { background:#DCFCE7; color:#166534; }
 .approval-rejected { background:#FEE2E2; color:#991B1B; }
+.admin-actions button.action-btn-approved { background:#DCFCE7; border-color:#16A34A; color:#15803D; }
+.admin-actions button.action-btn-approved:hover:not(:disabled) { background:#BBF7D0; border-color:#15803D; color:#14532D; }
+.admin-actions button.action-btn-rejected { background:#FEE2E2; border-color:#DC2626; color:#B91C1C; }
+.admin-actions button.action-btn-rejected:hover:not(:disabled) { background:#FECACA; border-color:#B91C1C; color:#7F1D1D; }
+
+/* Unified Page x Action Permission Matrix Table */
+.perm-invite-matrix-block { border:1px solid #EDE6D8; border-radius:12px; overflow:hidden; background:#fff; }
+.perm-invite-matrix-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:11px 14px; background:#FAF8F3; border-bottom:1px solid #F0EBE2; font-size:12px; }
+.perm-invite-matrix-head small { color:#6D7D78; font-size:11px; }
+.perm-matrix-wrap { max-height:380px; overflow:auto; }
+.perm-matrix-table { width:100%; border-collapse:collapse; font-size:12px; }
+.perm-matrix-table thead th { position:sticky; top:0; z-index:2; background:#FCFBF8; font-size:10px; letter-spacing:.6px; padding:9px 12px; border-bottom:1px solid #EDE6D8; text-align:left; }
+.perm-matrix-table th.perm-col-check,.perm-matrix-table td.perm-col-check { text-align:center; width:78px; }
+.perm-matrix-table td { padding:9px 12px; border-bottom:1px solid #F3EFE6; vertical-align:middle; }
+.perm-matrix-table input[type="checkbox"] { width:16px; height:16px; accent-color:#0B4F4A; cursor:pointer; vertical-align:middle; }
+.perm-th-check { display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer; }
+.perm-page-cell { display:flex; align-items:center; gap:8px; }
+.perm-page-ico { width:24px; height:24px; border-radius:6px; background:#F5F1E8; color:#0B4F4A; display:grid; place-items:center; flex-shrink:0; }
+.perm-page-ico .material-symbols-outlined { font-size:15px; }
+.perm-row-active td { background:#FFFFFF; }
+.perm-row-muted td { background:#FAF9F6; color:#7A8782; }
+.perm-dash { color:#C3BCB0; font-weight:600; }
+.perm-extra-checks { display:flex; flex-wrap:wrap; gap:8px; }
+.perm-extra-pill { display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:7px; border:1px solid #E8E2D6; background:#FCFBF8; font-size:11px; font-weight:600; color:#324B45; cursor:pointer; }
+.perm-extra-pill:hover { border-color:#B2DDD7; background:#E6F4F1; }
 
 /* Team KPI strip & Permission Studio */
 .team-kpi-strip { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; margin-bottom:14px; }

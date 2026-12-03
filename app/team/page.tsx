@@ -5,7 +5,7 @@ import TeamView from '@/components/team-view'
 import { db } from '@/lib/db'
 import { companies, punchRecords, users, workspaceAuditLogs } from '@/lib/db/schema'
 import { getDashboardData, getIstDate } from '@/lib/queries'
-import { parseTeamPermissions, TeamRoleKey } from '@/lib/team-permissions'
+import { normalizeTeamRole, parseTeamPermissions, TeamRoleKey } from '@/lib/team-permissions'
 import { canPerform, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
@@ -70,10 +70,7 @@ export default async function TeamPage() {
         .orderBy(desc(punchRecords.punchIn))
 
       const active = rows.find((r) => r.status === 'IN_PROGRESS')
-      const resolvedRole: TeamRoleKey =
-        m.teamRole === 'SENIOR_REP' || m.teamRole === 'SUPERVISOR' || m.teamRole === 'CUSTOM'
-          ? m.teamRole
-          : 'FIELD_REP'
+      const resolvedRole: TeamRoleKey = normalizeTeamRole(m.teamRole, 'FIELD_REP')
       return {
         id: m.id,
         name: m.name,
