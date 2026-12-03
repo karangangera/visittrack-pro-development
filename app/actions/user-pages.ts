@@ -235,7 +235,14 @@ export async function inviteTeamMember(input: {
     to: email,
     subject: `${actor.name} added you to their Trackzy team`,
     templateKey: 'welcome',
-    text: `Hi ${name},\n\n${actor.name} added you to their Trackzy team as ${resolvedRole}.\nSign in at Trackzy with email: ${email}`,
+    text: `Hi ${name},\n\n${actor.name} added you to their Trackzy team (${resolvedRole.replace('_', ' ')}).${existingUser ? `\nSign in at Trackzy with your existing password and email: ${email}` : ''}`,
+    credentials: existingUser
+      ? undefined
+      : {
+          email,
+          password: tempPassword,
+          note: 'Sign in with these credentials and update your password anytime from Profile.',
+        },
   })
 
   revalidatePath('/team')

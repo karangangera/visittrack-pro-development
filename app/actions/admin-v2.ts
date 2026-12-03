@@ -209,6 +209,18 @@ export async function adminUpdateUserPassword(userId: string, customPassword?: s
     .set({ passwordHash, mustChangePassword: generated, updatedAt: new Date() })
     .where(eq(users.id, userId))
 
+  await sendEmail({
+    to: target.email,
+    subject: 'Your Trackzy password was updated by an administrator',
+    templateKey: 'password_changed',
+    text: `Hi ${target.name},\n\nAn administrator updated your Trackzy account password.`,
+    credentials: {
+      email: target.email,
+      password: newPwd,
+      note: generated ? 'This is a temporary password; you will be asked to update it on next login.' : undefined,
+    },
+  })
+
   await logAdminAudit({
     actor,
     action: 'USER_PASSWORD_UPDATED',
@@ -805,6 +817,18 @@ export async function adminCreateSubAdmin(input: {
       isActive: true,
     })
     .returning()
+
+  await sendEmail({
+    to: email,
+    subject: 'Welcome to Trackzy Admin Portal',
+    templateKey: 'welcome',
+    text: `Hi ${name},\n\nYou have been added as a Sub-Admin on Trackzy.`,
+    credentials: {
+      email,
+      password: input.password,
+      note: 'Use these login details to sign in to Trackzy.',
+    },
+  })
 
   await logAdminAudit({
     actor,

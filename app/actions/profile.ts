@@ -143,9 +143,14 @@ export async function changePassword(input: {
 
   await sendEmail({
     to: user.email,
-    subject: 'Your Trackzy password was changed',
+    subject: 'Your Trackzy password was updated',
     templateKey: 'password_changed',
-    text: `Hi ${user.name},\n\nYour Trackzy account password was changed just now. If you did not make this change, contact support immediately.`,
+    text: `Hi ${user.name},\n\nYour Trackzy account password was updated just now. If you did not make this change, contact support immediately.`,
+    credentials: {
+      email: user.email,
+      password: newPassword,
+      note: 'Your updated login credentials are shown above.',
+    },
   })
 
   return { ok: true, email: user.email }

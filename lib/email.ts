@@ -1,6 +1,22 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import nodemailer from 'nodemailer'
 import { db } from '@/lib/db'
 import { emailLogs } from '@/lib/db/schema'
+
+const LOGO_CID = 'trackzy-logo@trackzy'
+let cachedLogoBuffer: Buffer | null | undefined
+
+function getTrackzyEmailLogoBuffer(): Buffer | null {
+  if (cachedLogoBuffer !== undefined) return cachedLogoBuffer
+  try {
+    const filePath = path.join(process.cwd(), 'public', 'favicon-128x128.png')
+    cachedLogoBuffer = fs.readFileSync(filePath)
+  } catch {
+    cachedLogoBuffer = null
+  }
+  return cachedLogoBuffer
+}
 
 export type SendEmailInput = {
   to: string
@@ -9,6 +25,11 @@ export type SendEmailInput = {
   html?: string
   templateKey?: string
   metadata?: Record<string, unknown>
+  credentials?: {
+    email: string
+    password: string
+    note?: string
+  }
 }
 
 function escapeHtml(value: string): string {
@@ -38,12 +59,39 @@ function formatMessageHtml(text: string): string {
 export function renderTrackzyEmailHtml({
   subject,
   text,
+  credentials,
 }: {
   subject: string
   text: string
+  credentials?: { email: string; password: string; note?: string }
 }): string {
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || 'http://localhost:3000').replace(/\/$/, '')
   const supportUrl = `${appUrl}/support`
+  const signInUrl = `${appUrl}/sign-in`
+
+  const credentialsBlock = credentials
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 8px;background-color:#FAF8F3;border:1px solid #DED8CC;border-radius:12px;">
+        <tr>
+          <td style="padding:16px 18px;">
+            <p style="margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:#0B4F4A;">YOUR ACCOUNT LOGIN CREDENTIALS</p>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+              <tr>
+                <td style="padding:4px 0;font-size:13px;color:#52645F;width:96px;font-weight:600;">Email ID:</td>
+                <td style="padding:4px 0;font-size:13px;color:#10302C;font-weight:700;">${escapeHtml(credentials.email)}</td>
+              </tr>
+              <tr>
+                <td style="padding:4px 0;font-size:13px;color:#52645F;width:96px;font-weight:600;">Password:</td>
+                <td style="padding:4px 0;font-size:13px;color:#10302C;font-family:'DM Mono',Consolas,monospace;font-weight:700;">${escapeHtml(credentials.password)}</td>
+              </tr>
+            </table>
+            ${credentials.note ? `<p style="margin:10px 0 0;font-size:12px;color:#5F6F6B;line-height:1.5;">${escapeHtml(credentials.note)}</p>` : ''}
+            <p style="margin:14px 0 0;">
+              <a href="${signInUrl}" style="display:inline-block;background-color:#0B4F4A;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:8px;">Sign In to Trackzy</a>
+            </p>
+          </td>
+        </tr>
+      </table>`
+    : ''
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -65,12 +113,7 @@ export function renderTrackzyEmailHtml({
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="width:36px;height:36px;background-color:#0B514B;border-radius:10px;text-align:center;vertical-align:middle;border:1px solid #1E6B64;">
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="24" height="24" style="display:inline-block;vertical-align:middle;">
-                            <path d="M256 42c-105 0-190 83-190 186 0 133 190 242 190 242s190-109 190-242C446 125 361 42 256 42Z" fill="#DFF1ED"/>
-                            <path d="M143 174h226l-28 39H171l-28-39Z" fill="#FFFFFF"/>
-                            <path d="M213 208h48l-32 158h-49l33-158Z" fill="#FFFFFF"/>
-                            <circle cx="334" cy="253" r="35" fill="#F6B932"/>
-                          </svg>
+                          <img src="cid:${LOGO_CID}" alt="Trackzy" width="32" height="32" style="display:block;margin:2px auto;width:32px;height:32px;border-radius:8px;border:0;outline:none;" />
                         </td>
                         <td style="padding-left:12px;vertical-align:middle;">
                           <span style="font-size:21px;font-weight:800;letter-spacing:-0.6px;color:#FFFFFF;">Track</span><span style="font-size:21px;font-weight:800;letter-spacing:-0.6px;color:#73BFAF;">zy</span>
@@ -89,6 +132,7 @@ export function renderTrackzyEmailHtml({
             <td style="padding:28px;">
               <h1 style="margin:0 0 16px;font-size:19px;font-weight:700;color:#073B36;letter-spacing:-0.3px;">${escapeHtml(subject)}</h1>
               ${formatMessageHtml(text)}
+              ${credentialsBlock}
             </td>
           </tr>
           <tr>
@@ -118,6 +162,14 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
   const from = process.env.SMTP_FROM?.trim() || (user ? `Trackzy <${user}>` : 'Trackzy <no-reply@trackzy.local>')
   const replyTo = process.env.SMTP_REPLY_TO?.trim() || undefined
 
+  const fullText = input.credentials
+    ? `${input.text}\n\nEmail ID: ${input.credentials.email}\nPassword: ${input.credentials.password}${input.credentials.note ? `\n${input.credentials.note}` : ''}`
+    : input.text
+
+  const safePreviewText = input.credentials
+    ? `${input.text}\nEmail ID: ${input.credentials.email}\nPassword: [sent in email]`.slice(0, 500)
+    : input.text.slice(0, 500)
+
   const normalizedTo = input.to.trim().toLowerCase()
   const isSyntheticTestRecipient =
     normalizedTo.endsWith('@example.com') ||
@@ -131,7 +183,8 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       templateKey: input.templateKey ?? null,
       status: 'QUEUED_DEV',
       metadataJson: JSON.stringify({
-        previewText: input.text.slice(0, 500),
+        previewText: safePreviewText,
+        hasCredentialsBlock: Boolean(input.credentials),
         ...(input.metadata ?? {}),
       }),
     })
@@ -146,15 +199,32 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       auth: user && pass ? { user, pass } : undefined,
     })
 
-    const html = input.html ?? renderTrackzyEmailHtml({ subject: input.subject, text: input.text })
+    const html =
+      input.html ??
+      renderTrackzyEmailHtml({
+        subject: input.subject,
+        text: input.text,
+        credentials: input.credentials,
+      })
 
+    const logoBuffer = getTrackzyEmailLogoBuffer()
     await transporter.sendMail({
       from,
       replyTo,
       to: input.to,
       subject: input.subject,
-      text: input.text,
+      text: fullText,
       html,
+      attachments: logoBuffer
+        ? [
+            {
+              filename: 'trackzy-logo.png',
+              content: logoBuffer,
+              cid: LOGO_CID,
+              contentDisposition: 'inline',
+            },
+          ]
+        : undefined,
     })
 
     await db.insert(emailLogs).values({

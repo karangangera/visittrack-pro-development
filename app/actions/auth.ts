@@ -56,9 +56,14 @@ export async function registerAccount(input: { name: string; email: string; pass
     })
     await sendEmail({
       to: email,
-      subject: 'Welcome to Trackzy',
+      subject: 'Welcome to Trackzy — Your Account Details',
       templateKey: 'welcome',
-      text: `Hi ${name},\n\nWelcome to Trackzy! Your free trial is active for 60 days.\n\nTrackzy Team`,
+      text: `Hi ${name},\n\nWelcome to Trackzy! Your free trial is active for ${trialDays} days.`,
+      credentials: {
+        email,
+        password: input.password,
+        note: 'Use these login details to access your Trackzy workspace anytime.',
+      },
     })
     return { ok: true, userId: result.id }
   } catch (error) {
@@ -194,9 +199,14 @@ export async function resetPasswordWithToken(input: { token: string; password: s
 
   await sendEmail({
     to: resetRow.email,
-    subject: 'Your Trackzy password has been reset',
+    subject: 'Your Trackzy password has been updated',
     templateKey: 'password_changed',
     text: `Hi ${resetRow.name},\n\nYour Trackzy password was successfully reset. If this was not you, contact support immediately.`,
+    credentials: {
+      email: resetRow.email,
+      password,
+      note: 'Your updated login credentials are shown above.',
+    },
   })
 
   return { ok: true }
