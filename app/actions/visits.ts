@@ -4,8 +4,11 @@ import { and, desc, eq, isNotNull } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
 import { db } from '@/lib/db'
-import { companies, punchRecords, subscriptions, users } from '@/lib/db/schema'
+import { companies, punchRecords, users } from '@/lib/db/schema'
+import { assertFeatureAllowed, getMonthlyUsage, getUserEntitlements } from '@/lib/plans'
+import { compressIncomingImageDataUrl } from '@/lib/image-compression'
 import { getIstDate } from '@/lib/queries'
+import { calculateStreak } from '@/lib/streak'
 
 const noteChoices = new Set(['Follow-up Scheduled', 'Delivery & Verification', 'Product Demo', 'Payment Collection', 'Initial Inquiry', 'Contract Proposal Signed', 'Initial Client Meeting', 'Support & Maintenance'])
 const cleanText = (value: unknown, maxLength: number) => typeof value === 'string' ? value.trim().slice(0, maxLength) : ''
@@ -20,30 +23,42 @@ async function getCurrentUser() {
 }
 
 async function ensureCanAddData(userId: string) {
-  const [subscription] = await db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1)
-  if (!subscription || !['TRIAL', 'ACTIVE'].includes(subscription.status) || subscription.expiryDate <= new Date()) {
-    throw new Error('Your plan is not active. Contact your administrator to continue.')
+  const ent = await getUserEntitlements(userId)
+  if (ent.isExpired) {
+    throw new Error('Your trial or subscription has expired. Upgrade your plan to continue.')
   }
+  return ent
 }
 
 async function refreshStreak(userId: string) {
-  const rows = await db.selectDistinct({ dateIst: punchRecords.dateIst }).from(punchRecords)
-    .where(and(eq(punchRecords.userId, userId), eq(punchRecords.status, 'COMPLETED'))).orderBy(desc(punchRecords.dateIst))
-  const visitDays = new Set(rows.map((row) => String(row.dateIst)))
+  const rows = await db
+    .selectDistinct({ dateIst: punchRecords.dateIst })
+    .from(punchRecords)
+    .where(eq(punchRecords.userId, userId))
+    .orderBy(desc(punchRecords.dateIst))
   const today = getIstDate()
-  let cursor = visitDays.has(today) ? new Date(`${today}T12:00:00+05:30`) : new Date(Date.now() - 86_400_000)
-  let streakDays = 0
-  while (visitDays.has(getIstDate(cursor))) {
-    streakDays += 1
-    cursor = new Date(cursor.getTime() - 86_400_000)
-  }
+  const streakDays = calculateStreak(
+    rows.map((row) => String(row.dateIst)),
+    today,
+  )
   await db.update(users).set({ streakDays, updatedAt: new Date() }).where(eq(users.id, userId))
+  return streakDays
 }
 
 export async function createCompany(input: { name: string; city: string; address?: string; contactPerson?: string; phone?: string; priority: 'HIGH' | 'MEDIUM' | 'LOW'; notes?: string }) {
   if (!input || typeof input !== 'object') throw new Error('Company details are required.')
   const user = await getCurrentUser()
-  await ensureCanAddData(user.id)
+  const ent = await ensureCanAddData(user.id)
+  const compPolicy = ent.features.companies_limit
+  if (compPolicy) {
+    if (!compPolicy.enabled) throw new Error('Company creation is not enabled on your current plan.')
+    if (compPolicy.limitValue !== null) {
+      const usage = await getMonthlyUsage(user.id)
+      if (usage.companiesUsed >= compPolicy.limitValue) {
+        throw new Error(`Company limit reached (${usage.companiesUsed}/${compPolicy.limitValue}). Upgrade your plan to add more companies.`)
+      }
+    }
+  }
   const name = cleanText(input.name, 160)
   if (name.length < 2) throw new Error('Company name must be between 2 and 160 characters.')
   if (!['HIGH', 'MEDIUM', 'LOW'].includes(input.priority)) throw new Error('Choose a valid company priority.')
@@ -76,7 +91,17 @@ export async function updateCompany(companyId: string, input: { name: string; ci
 export async function startVisit(companyId: string) {
   if (!validId(companyId)) throw new Error('Company not found.')
   const user = await getCurrentUser()
-  await ensureCanAddData(user.id)
+  const ent = await ensureCanAddData(user.id)
+  const visitPolicy = ent.features.visits_per_month
+  if (visitPolicy) {
+    if (!visitPolicy.enabled) throw new Error('Visits are locked on your current plan.')
+    if (visitPolicy.limitValue !== null) {
+      const usage = await getMonthlyUsage(user.id)
+      if (usage.visitsThisMonth >= visitPolicy.limitValue) {
+        throw new Error(`Monthly visit limit reached (${usage.visitsThisMonth}/${visitPolicy.limitValue}). Upgrade your plan to continue.`)
+      }
+    }
+  }
   const [company] = await db.select({ id: companies.id }).from(companies)
     .where(and(eq(companies.id, companyId), eq(companies.userId, user.id), eq(companies.isArchived, false))).limit(1)
   if (!company) throw new Error('Company not found.')
@@ -95,11 +120,21 @@ export async function startVisit(companyId: string) {
         await tx.update(punchRecords).set({ breakSeconds: previous.breakSeconds + idleSeconds })
           .where(and(eq(punchRecords.id, previous.id), eq(punchRecords.userId, user.id)))
       }
-      const [created] = await tx.insert(punchRecords).values({ userId: user.id, companyId: company.id, dateIst, punchIn }).returning({ id: punchRecords.id })
+      const [created] = await tx.insert(punchRecords).values({ userId: user.id, companyId: company.id, dateIst, punchIn }).returning({
+        id: punchRecords.id,
+        punchIn: punchRecords.punchIn,
+        dateIst: punchRecords.dateIst,
+      })
       return created
     })
+    const streakDays = await refreshStreak(user.id)
     revalidatePath('/')
-    return record
+    return {
+      id: record.id,
+      punchIn: record.punchIn.toISOString(),
+      dateIst: String(record.dateIst),
+      streakDays,
+    }
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === '23505') throw new Error('You already have an active visit. Refresh and try again.')
     throw error
@@ -121,20 +156,63 @@ export async function toggleBreak() {
   return { ok: true }
 }
 
-export async function finishVisit(workNote: string) {
+export async function finishVisit(
+  workNote: string,
+  extra?: { detailedNotes?: string; attachmentDataUrl?: string; attachmentName?: string },
+) {
   const user = await getCurrentUser()
   if (!noteChoices.has(workNote)) throw new Error('Choose a valid work note.')
+  let detailedNotes: string | null = null
+  let attachmentDataUrl: string | null = null
+  let attachmentName: string | null = null
+  if (extra?.detailedNotes || extra?.attachmentDataUrl) {
+    await assertFeatureAllowed(user.id, 'visit_attachments')
+    detailedNotes = cleanText(extra.detailedNotes, 1000) || null
+    if (extra.attachmentDataUrl) {
+      const compressed = await compressIncomingImageDataUrl(extra.attachmentDataUrl, {
+        maxDimension: 960,
+        targetMaxBytes: 78_000,
+      })
+      attachmentDataUrl = compressed.dataUrl
+      const baseName = cleanText(extra.attachmentName, 110).replace(/\.[a-z0-9]+$/i, '') || 'visit-photo'
+      attachmentName = `${baseName}.${compressed.format}`
+    }
+  }
   const [active] = await db.select().from(punchRecords).where(and(eq(punchRecords.userId, user.id), eq(punchRecords.status, 'IN_PROGRESS'))).limit(1)
   if (!active) throw new Error('There is no active visit.')
   const punchOut = new Date()
   const extraBreak = active.isOnBreak && active.breakStart ? Math.max(0, Math.floor((punchOut.getTime() - active.breakStart.getTime()) / 1000)) : 0
   const breakSeconds = active.breakSeconds + extraBreak
   const durationSeconds = Math.max(0, Math.floor((punchOut.getTime() - active.punchIn.getTime()) / 1000) - breakSeconds)
-  await db.update(punchRecords).set({ punchOut, isOnBreak: false, breakStart: null, breakSeconds, durationSeconds, durationMinutes: Math.round(durationSeconds / 60), status: 'COMPLETED', workNote })
+  await db.update(punchRecords).set({
+    punchOut,
+    isOnBreak: false,
+    breakStart: null,
+    breakSeconds,
+    durationSeconds,
+    durationMinutes: Math.round(durationSeconds / 60),
+    status: 'COMPLETED',
+    workNote,
+    detailedNotes,
+    attachmentDataUrl,
+    attachmentName,
+  })
     .where(and(eq(punchRecords.id, active.id), eq(punchRecords.userId, user.id), eq(punchRecords.status, 'IN_PROGRESS')))
-  await refreshStreak(user.id)
+  const streakDays = await refreshStreak(user.id)
   revalidatePath('/')
-  return { ok: true, durationSeconds }
+  revalidatePath('/reports')
+  return {
+    ok: true,
+    id: active.id,
+    punchOut: punchOut.toISOString(),
+    breakSeconds,
+    durationSeconds,
+    workNote,
+    detailedNotes,
+    attachmentDataUrl,
+    attachmentName,
+    streakDays,
+  }
 }
 
 export async function updateDailyTarget(target: number) {

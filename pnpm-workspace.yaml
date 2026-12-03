@@ -3,3 +3,10 @@ pmOnFail: ignore
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
+
+allowBuilds:
+  '@embedded-postgres/windows-x64': true
+  '@napi-rs/canvas': true
+  esbuild: true
+  sharp: true
+  tesseract.js: true
