@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminCreateSubAdmin, adminUpdateSubAdminPermissions } from '@/app/actions/admin-v2'
+import { DataPagination, PasswordInput } from '@/components/ui-feedback'
 import { ADMIN_PERMISSIONS, AdminPermission } from '@/lib/admin-permissions'
 
 type SubAdminRow = {
@@ -30,6 +31,11 @@ export default function AdminSubAdminsView({ subAdmins }: { subAdmins: SubAdminR
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const pageCount = Math.max(1, Math.ceil(subAdmins.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedSubAdmins = subAdmins.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   async function run(fn: () => Promise<void>) {
     setBusy(true)
@@ -73,7 +79,7 @@ export default function AdminSubAdminsView({ subAdmins }: { subAdmins: SubAdminR
         <div className="profile-grid">
           <label><span>Full Name <span className="req-star">*</span></span><input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Support Specialist" /></label>
           <label><span>Email <span className="req-star">*</span></span><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="subadmin@company.com" /></label>
-          <label className="full-span"><span>Password (10+ chars with symbol) <span className="req-star">*</span></span><input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Strong password" /></label>
+          <label className="full-span"><span>Password (10+ chars with symbol) <span className="req-star">*</span></span><PasswordInput required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Strong password" /></label>
           <div className="full-span">
             <strong style={{ fontSize: '11px', color: '#405A53', display: 'block', marginBottom: '8px' }}>Permissions</strong>
             <div className="perm-checkbox-grid">
@@ -96,7 +102,7 @@ export default function AdminSubAdminsView({ subAdmins }: { subAdmins: SubAdminR
         </div>
       </form>
 
-      {subAdmins.map((sa) => (
+      {pagedSubAdmins.map((sa) => (
         <SubAdminCard
           key={sa.id}
           sa={sa}
@@ -109,6 +115,18 @@ export default function AdminSubAdminsView({ subAdmins }: { subAdmins: SubAdminR
           }
         />
       ))}
+      {subAdmins.length > 0 && (
+        <section className="section-card" style={{ padding: 0 }}>
+          <DataPagination
+            totalItems={subAdmins.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            label="sub-admins"
+          />
+        </section>
+      )}
       {subAdmins.length === 0 && <section className="section-card"><p className="empty-row">No Sub-Admins created yet.</p></section>}
     </div>
   )

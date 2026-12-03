@@ -1,12 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
-import { auth } from '@/auth'
-import { db } from '@/lib/db'
-import { users } from '@/lib/db/schema'
 import { buildWorkbookBuffer } from '@/lib/excel'
 import { getUserEntitlements } from '@/lib/plans'
 import { getIstDate } from '@/lib/queries'
 import { queryUserReports, ReportPreset, ReportSortField, resolvePresetRange } from '@/lib/reports-queries'
+import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,20 +24,18 @@ const fmtDuration = (seconds: number) => {
 }
 
 export async function GET(request: NextRequest) {
-  const session = await auth()
-  if (!session?.user?.id) {
+  const actor = await getWorkspaceActor()
+  if (!actor) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-  const [user] = await db
-    .select({ id: users.id, name: users.name, companyName: users.companyName, isActive: users.isActive })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1)
-  if (!user?.isActive) {
-    return NextResponse.json({ error: 'Account inactive' }, { status: 403 })
+  if (
+    !actor.isParent &&
+    (!actor.pages.has('reports') || !canPerform(actor, 'reports.export'))
+  ) {
+    return NextResponse.json({ error: 'Permission denied: Excel export disabled for your role.' }, { status: 403 })
   }
 
-  const entitlements = await getUserEntitlements(user.id)
+  const entitlements = await getUserEntitlements(actor.tenantId)
   const excelPolicy = entitlements.features.excel_export
   if (entitlements.isExpired || !excelPolicy?.enabled) {
     return NextResponse.json({ error: 'Excel export requires an active plan. Please upgrade.' }, { status: 403 })
@@ -54,9 +49,14 @@ export async function GET(request: NextRequest) {
   const { from, to } = resolvePresetRange(preset, today, sp.get('from') ?? undefined, sp.get('to') ?? undefined)
   const sortBy = (sp.get('sortBy') || 'punchIn') as ReportSortField
   const sortDir = sp.get('sortDir') === 'asc' ? 'asc' : 'desc'
+  const canViewTeam = actor.isParent || canPerform(actor, 'reports.view_team')
+  const memberFilter = canViewTeam ? (sp.get('memberId') || 'ALL') : 'SELF'
 
   const report = await queryUserReports({
-    userId: user.id,
+    userId: actor.userId,
+    tenantId: actor.tenantId,
+    allowedTeamView: canViewTeam,
+    memberFilter,
     from,
     to,
     sortBy,
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
   })
 
   const customBranding = entitlements.features.custom_branding_exports?.enabled
-    ? { companyName: user.companyName || user.name, subtitle: 'Field Activity Report' }
+    ? { companyName: actor.companyName || actor.name, subtitle: 'Field Activity Report' }
     : undefined
 
   const buffer = await buildWorkbookBuffer([
@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
       name: 'Visits Report',
       columns: [
         { header: 'Date (IST)', key: 'dateIst', width: 14 },
+        { header: 'Representative', key: 'memberName', width: 22 },
         { header: 'Company', key: 'companyName', width: 28 },
         { header: 'Priority', key: 'companyPriority', width: 12 },
         { header: 'Punch In (IST)', key: 'punchIn', width: 16 },
@@ -82,10 +83,12 @@ export async function GET(request: NextRequest) {
         { header: 'Work Time (HH:MM:SS)', key: 'workTime', width: 20 },
         { header: 'Break Time (HH:MM:SS)', key: 'breakTime', width: 20 },
         { header: 'Status', key: 'status', width: 14 },
+        { header: 'Approval', key: 'approvalStatus', width: 13 },
         { header: 'Work Note', key: 'workNote', width: 28 },
       ],
       rows: report.rows.map((row) => ({
         dateIst: row.dateIst,
+        memberName: row.memberName,
         companyName: row.companyName,
         companyPriority: row.companyPriority,
         punchIn: fmtTimeIst(row.punchIn),
@@ -93,6 +96,7 @@ export async function GET(request: NextRequest) {
         workTime: fmtDuration(row.durationSeconds),
         breakTime: fmtDuration(row.breakSeconds),
         status: row.status === 'COMPLETED' ? 'Completed' : 'In progress',
+        approvalStatus: row.approvalStatus,
         workNote: row.workNote ?? '',
       })),
     },
@@ -103,7 +107,7 @@ export async function GET(request: NextRequest) {
         { header: 'Value', key: 'value', width: 24 },
       ],
       rows: [
-        { metric: 'Representative', value: user.name },
+        { metric: 'Requested By', value: actor.name },
         { metric: 'Date Range', value: `${report.from} to ${report.to}` },
         { metric: 'Total Records', value: report.summary.totalCount },
         { metric: 'Completed Visits', value: report.summary.completedVisits },

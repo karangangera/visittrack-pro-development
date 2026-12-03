@@ -6,10 +6,12 @@ import {
   adminChangeUserPlan,
   adminExtendSubscription,
   adminInspectUser,
+  adminRestoreCompany,
   adminSetUserStatus,
   adminStartImpersonation,
   adminUpdateUserPassword,
 } from '@/app/actions/admin-v2'
+import { DataPagination, PasswordInput } from '@/components/ui-feedback'
 
 export type AdminUserRow = {
   id: string
@@ -55,6 +57,8 @@ export default function AdminUsersView({
   const [planFilter, setPlanFilter] = useState('ALL')
   const [signupFrom, setSignupFrom] = useState('')
   const [signupTo, setSignupTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -86,6 +90,9 @@ export default function AdminUsersView({
       return true
     })
   }, [users, search, statusFilter, planFilter, signupFrom, signupTo, nowIso])
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedUsers = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   async function runAction(id: string, fn: () => Promise<void>) {
     setBusyId(id)
@@ -182,7 +189,7 @@ export default function AdminUsersView({
               </tr>
             </thead>
             <tbody>
-              {filtered.map((u) => (
+              {pagedUsers.map((u) => (
                 <tr key={u.id}>
                   <td>
                     <div className="admin-person">
@@ -290,6 +297,14 @@ export default function AdminUsersView({
             </tbody>
           </table>
         </div>
+        <DataPagination
+          totalItems={filtered.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="users"
+        />
       </section>
 
       {inspection && (
@@ -387,8 +402,7 @@ export default function AdminUsersView({
                     <div className="admin-action-box">
                       <strong>Set New Password Directly</strong>
                       <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                        <input
-                          type="password"
+                        <PasswordInput
                           value={customPwdInput}
                           onChange={(e) => setCustomPwdInput(e.target.value)}
                           placeholder="10+ chars with symbol"
@@ -417,8 +431,35 @@ export default function AdminUsersView({
               <strong>Companies ({inspection.companies.length}) — User-wise View</strong>
               {inspection.companies.map((c) => (
                 <div key={c.id}>
-                  <span>{c.name} {c.isArchived ? '(Archived)' : ''}</span>
-                  <small>{c.city || 'No city'} · {c.priority} · {c.contactPerson || 'No contact'}</small>
+                  <div>
+                    <span>
+                      {c.name}{' '}
+                      {c.deletedAt ? (
+                        <span className="status-chip status-disabled" style={{ marginLeft: '6px' }}>
+                          Deleted / Inactive ({c.deletedAt.slice(0, 10)})
+                        </span>
+                      ) : c.isArchived ? (
+                        <span className="status-chip status-live" style={{ marginLeft: '6px' }}>Archived</span>
+                      ) : null}
+                    </span>
+                    <small style={{ display: 'block', marginTop: '2px' }}>{c.city || 'No city'} · {c.priority} · {c.contactPerson || 'No contact'}</small>
+                  </div>
+                  {c.deletedAt && canManageUsers && inspection.canViewDeletedCompanies && (
+                    <button
+                      type="button"
+                      className="map-button"
+                      style={{ flex: 'none', minHeight: '26px', padding: '0 8px' }}
+                      onClick={() =>
+                        void runAction(inspection.user.id, async () => {
+                          await adminRestoreCompany(c.id)
+                          setInspection(await adminInspectUser(inspection.user.id))
+                          setNotice(`Restored "${c.name}" to active directory.`)
+                        })
+                      }
+                    >
+                      Restore
+                    </button>
+                  )}
                 </div>
               ))}
               {inspection.companies.length === 0 && <small>No companies created yet.</small>}

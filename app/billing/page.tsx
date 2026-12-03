@@ -1,22 +1,21 @@
 import { desc, eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import BillingView from '@/components/billing-view'
 import { db } from '@/lib/db'
 import { payments, plans, subscriptions } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
+import { requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function BillingPage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('billing')
 
   const [dashboard, [sub], paymentRows] = await Promise.all([
     getDashboardData(),
-    db.select().from(subscriptions).where(eq(subscriptions.userId, session.user.id)).limit(1),
+    db.select().from(subscriptions).where(eq(subscriptions.userId, actor.tenantId)).limit(1),
     db
       .select({
         id: payments.id,
@@ -32,7 +31,7 @@ export default async function BillingPage() {
       })
       .from(payments)
       .leftJoin(plans, eq(plans.id, payments.planId))
-      .where(eq(payments.userId, session.user.id))
+      .where(eq(payments.userId, actor.tenantId))
       .orderBy(desc(payments.createdAt)),
   ])
   if (!dashboard) redirect('/sign-in?error=inactive')
@@ -44,6 +43,9 @@ export default async function BillingPage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

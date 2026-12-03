@@ -29,6 +29,9 @@ export const users = pgTable('visittrack_users', {
   role: roleEnum('role').notNull().default('FIELD_REP'),
   permissionsJson: text('permissions_json'),
   teamOwnerId: uuid('team_owner_id'),
+  teamRole: text('team_role').notNull().default('FIELD_REP'),
+  teamPermissionsJson: text('team_permissions_json'),
+  teamPermissionVersion: integer('team_permission_version').notNull().default(1),
   preferredLanguage: text('preferred_language').notNull().default('en'),
   preferredTheme: text('preferred_theme').notNull().default('light'),
   notifyEmailReminders: boolean('notify_email_reminders').notNull().default(true),
@@ -50,6 +53,9 @@ export const users = pgTable('visittrack_users', {
 export const companies = pgTable('visittrack_companies', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').references(() => users.id, { onDelete: 'cascade' }),
+  createdByUserId: uuid('created_by_user_id'),
+  updatedByUserId: uuid('updated_by_user_id'),
   name: text('name').notNull(),
   contactPerson: text('contact_person'),
   phone: text('phone'),
@@ -57,16 +63,23 @@ export const companies = pgTable('visittrack_companies', {
   city: text('city').notNull().default(''),
   priority: priorityEnum('priority').notNull().default('MEDIUM'),
   isArchived: boolean('is_archived').notNull().default(false),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  deletedByUserId: uuid('deleted_by_user_id'),
   notes: text('notes'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index('visittrack_companies_owner_created').on(table.userId, table.createdAt),
   index('visittrack_companies_owner_archive_priority').on(table.userId, table.isArchived, table.priority),
+  index('visittrack_companies_owner_deleted').on(table.userId, table.deletedAt),
+  index('visittrack_companies_tenant_deleted').on(table.tenantId, table.deletedAt, table.createdAt),
+  index('visittrack_companies_tenant_archive_priority').on(table.tenantId, table.deletedAt, table.isArchived, table.priority),
 ])
 
 export const punchRecords = pgTable('visittrack_punch_records', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').references(() => users.id, { onDelete: 'cascade' }),
   companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
   dateIst: date('date_ist').notNull(),
   punchIn: timestamp('punch_in', { withTimezone: true }).notNull().defaultNow(),
@@ -77,6 +90,9 @@ export const punchRecords = pgTable('visittrack_punch_records', {
   durationMinutes: integer('duration_minutes').notNull().default(0),
   durationSeconds: integer('duration_seconds').notNull().default(0),
   status: visitStatusEnum('status').notNull().default('IN_PROGRESS'),
+  approvalStatus: text('approval_status').notNull().default('PENDING'), // PENDING | APPROVED | REJECTED
+  approvedByUserId: uuid('approved_by_user_id'),
+  approvedAt: timestamp('approved_at', { withTimezone: true }),
   workNote: text('work_note'),
   detailedNotes: text('detailed_notes'),
   attachmentDataUrl: text('attachment_data_url'),
@@ -84,6 +100,7 @@ export const punchRecords = pgTable('visittrack_punch_records', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index('visittrack_punch_owner_date').on(table.userId, table.dateIst),
+  index('visittrack_punch_tenant_date').on(table.tenantId, table.dateIst),
   index('visittrack_punch_owner_punch_in').on(table.userId, table.punchIn),
   index('visittrack_punch_owner_company_punch_in').on(table.userId, table.companyId, table.punchIn),
   index('visittrack_punch_status_date').on(table.status, table.dateIst),
@@ -96,6 +113,7 @@ export const plans = pgTable('visittrack_plans', {
   name: text('name').notNull(),
   description: text('description'),
   monthlyPriceInr: integer('monthly_price_inr').notNull().default(0),
+  monthlyDiscountInr: integer('monthly_discount_inr').notNull().default(0),
   yearlyPriceInr: integer('yearly_price_inr').notNull().default(0),
   yearlyDiscountPct: integer('yearly_discount_pct').notNull().default(17),
   trialDays: integer('trial_days').notNull().default(60),
@@ -213,6 +231,7 @@ export const conversionLogs = pgTable('visittrack_conversion_logs', {
 export const followUps = pgTable('visittrack_follow_ups', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').references(() => users.id, { onDelete: 'cascade' }),
   companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   notes: text('notes'),
@@ -223,6 +242,7 @@ export const followUps = pgTable('visittrack_follow_ups', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index('visittrack_followups_user_due').on(table.userId, table.status, table.dueAt),
+  index('visittrack_followups_tenant_due').on(table.tenantId, table.status, table.dueAt),
 ])
 
 export const notifications = pgTable('visittrack_notifications', {
@@ -365,4 +385,19 @@ export const emailLogs = pgTable('visittrack_email_logs', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   index('visittrack_email_logs_created').on(table.createdAt),
+])
+
+export const workspaceAuditLogs = pgTable('visittrack_workspace_audit_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tenantId: uuid('tenant_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+  actorName: text('actor_name').notNull(),
+  actorEmail: text('actor_email').notNull(),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id'),
+  detailsJson: text('details_json'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('visittrack_workspace_audit_tenant_created').on(table.tenantId, table.createdAt),
 ])

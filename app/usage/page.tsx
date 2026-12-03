@@ -1,25 +1,26 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import { getMonthlyUsage } from '@/lib/plans'
 import { getDashboardData } from '@/lib/queries'
+import { canPerform, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function UsagePage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('usage')
 
   const [dashboard, usage] = await Promise.all([
     getDashboardData(),
-    getMonthlyUsage(session.user.id),
+    getMonthlyUsage(actor.userId),
   ])
   if (!dashboard) redirect('/sign-in?error=inactive')
 
   const feats = dashboard.subscription.features || {}
-  const canBackup = Boolean(dashboard.subscription.canAddData && feats.data_backup_export?.enabled)
+  const canBackup = Boolean(
+    dashboard.subscription.canAddData && feats.data_backup_export?.enabled && canPerform(actor, 'companies.export'),
+  )
 
   const meters = [
     { label: 'Companies', used: usage.companiesUsed, limit: feats.companies_limit?.limitValue ?? null, enabled: feats.companies_limit?.enabled ?? true },
@@ -35,6 +36,9 @@ export default async function UsagePage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

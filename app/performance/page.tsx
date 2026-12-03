@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { and, desc, eq, gte } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import { db } from '@/lib/db'
 import { punchRecords } from '@/lib/db/schema'
 import { getDashboardData, getIstDate } from '@/lib/queries'
+import { requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,8 +13,7 @@ const fmt = (seconds: number) =>
   `${String(Math.floor(Math.max(0, seconds) / 3600)).padStart(2, '0')}:${String(Math.floor((Math.max(0, seconds) % 3600) / 60)).padStart(2, '0')}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`
 
 export default async function PerformancePage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  await requirePageAccess('performance')
 
   const dashboard = await getDashboardData()
   if (!dashboard) redirect('/sign-in?error=inactive')
@@ -58,6 +57,9 @@ export default async function PerformancePage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

@@ -1,12 +1,13 @@
-import { and, asc, desc, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, isNull, lte, or, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { companies, punchRecords } from '@/lib/db/schema'
+import { companies, punchRecords, users } from '@/lib/db/schema'
 import { getIstDate } from '@/lib/queries'
 
 export type ReportPreset = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth' | 'custom'
 export type ReportSortField =
   | 'dateIst'
   | 'companyName'
+  | 'memberName'
   | 'punchIn'
   | 'punchOut'
   | 'durationSeconds'
@@ -50,8 +51,31 @@ export function resolvePresetRange(preset: ReportPreset, todayIst: string, custo
   return validFrom <= validTo ? { from: validFrom, to: validTo } : { from: validTo, to: validFrom }
 }
 
+export async function getTeamReportMembers(tenantId: string) {
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      teamOwnerId: users.teamOwnerId,
+    })
+    .from(users)
+    .where(and(or(eq(users.id, tenantId), eq(users.teamOwnerId, tenantId)), isNull(users.deletedAt)))
+    .orderBy(asc(users.name))
+
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    isOwner: r.teamOwnerId === null,
+  }))
+}
+
 export async function queryUserReports(params: {
   userId: string
+  tenantId?: string
+  allowedTeamView?: boolean
+  memberFilter?: string
   from: string
   to: string
   sortBy?: ReportSortField
@@ -69,8 +93,23 @@ export async function queryUserReports(params: {
     if (effectiveFrom < minIst) effectiveFrom = minIst
   }
 
+  const tenantId = params.tenantId || params.userId
+  const filterVal = params.memberFilter?.trim() || 'ALL'
+  const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(filterVal)
+
+  let scopeClause = and(eq(punchRecords.tenantId, tenantId), eq(punchRecords.userId, params.userId))
+  if (params.allowedTeamView) {
+    if (filterVal === 'SELF') {
+      scopeClause = and(eq(punchRecords.tenantId, tenantId), eq(punchRecords.userId, params.userId))
+    } else if (validUuid) {
+      scopeClause = and(eq(punchRecords.tenantId, tenantId), eq(punchRecords.userId, filterVal))
+    } else {
+      scopeClause = eq(punchRecords.tenantId, tenantId)
+    }
+  }
+
   const whereClause = and(
-    eq(punchRecords.userId, params.userId),
+    scopeClause,
     gte(punchRecords.dateIst, effectiveFrom),
     lte(punchRecords.dateIst, params.to),
   )
@@ -80,6 +119,8 @@ export async function queryUserReports(params: {
     switch (params.sortBy) {
       case 'companyName':
         return dir(companies.name)
+      case 'memberName':
+        return dir(users.name)
       case 'dateIst':
         return dir(punchRecords.dateIst)
       case 'punchOut':
@@ -106,6 +147,9 @@ export async function queryUserReports(params: {
     db
       .select({
         id: punchRecords.id,
+        userId: punchRecords.userId,
+        memberName: users.name,
+        memberEmail: users.email,
         companyId: punchRecords.companyId,
         companyName: companies.name,
         companyPriority: companies.priority,
@@ -117,6 +161,7 @@ export async function queryUserReports(params: {
         breakSeconds: punchRecords.breakSeconds,
         durationSeconds: punchRecords.durationSeconds,
         status: punchRecords.status,
+        approvalStatus: punchRecords.approvalStatus,
         workNote: punchRecords.workNote,
         detailedNotes: punchRecords.detailedNotes,
         attachmentDataUrl: punchRecords.attachmentDataUrl,
@@ -124,6 +169,7 @@ export async function queryUserReports(params: {
       })
       .from(punchRecords)
       .innerJoin(companies, eq(punchRecords.companyId, companies.id))
+      .innerJoin(users, eq(punchRecords.userId, users.id))
       .where(whereClause)
       .orderBy(sortExpr, desc(punchRecords.punchIn))
       .limit(pageSize)
@@ -155,6 +201,9 @@ export async function queryUserReports(params: {
     }
     return {
       id: row.id,
+      userId: row.userId,
+      memberName: row.memberName,
+      memberEmail: row.memberEmail,
       companyId: row.companyId,
       companyName: row.companyName,
       companyPriority: row.companyPriority,
@@ -164,6 +213,7 @@ export async function queryUserReports(params: {
       breakSeconds: liveBreak,
       durationSeconds: liveDuration,
       status: row.status,
+      approvalStatus: row.approvalStatus,
       workNote: row.workNote,
       detailedNotes: row.detailedNotes,
       attachmentDataUrl: row.attachmentDataUrl,

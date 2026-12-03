@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import AppShell from '@/components/app-shell'
 import { TrackzyLogo } from '@/components/trackzy-logo'
 import { ActiveVisitInfo, CompanyCard, CompanyFormModal, CompanyItem, VisitDetailsModal, VisitDetailsModalData } from '@/components/company-shared'
+import { DataPagination, showToast } from '@/components/ui-feedback'
 import { compressImageFileInBrowser } from '@/lib/image-compression-client'
 import { createCompany, finishVisit, startVisit, toggleBreak, updateCompany, updateDailyTarget } from '@/app/actions/visits'
 
@@ -47,6 +48,12 @@ type DashboardData = {
     name: string
     email: string
     role: 'FIELD_REP' | 'SUB_ADMIN' | 'SUPER_ADMIN'
+    tenantId?: string
+    isParent?: boolean
+    isTeamMember?: boolean
+    teamRole?: string
+    allowedPages?: string[]
+    allowedActions?: string[]
     dailyTarget: number
     streakDays: number
     createdAt: string
@@ -149,7 +156,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
-  const [perPage, setPerPage] = useState(5)
+  const [perPage, setPerPage] = useState(10)
 
   useEffect(() => {
     setCompanies(initialData.companies)
@@ -276,11 +283,16 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
           ...current,
         ])
         if (typeof record.streakDays === 'number') setStreakDays(record.streakDays)
+        showToast({ type: 'success', title: 'Punched In', message: `Visit started at ${company.name}.` })
       },
     )
   }
 
-  const canAttach = Boolean(initialData.subscription.features?.visit_attachments?.enabled)
+  const canAction = (key: string) =>
+    initialData.user.isParent !== false || Boolean(initialData.user.allowedActions?.includes(key))
+  const canPage = (key: string) =>
+    initialData.user.isParent !== false || Boolean(initialData.user.allowedPages?.includes(key))
+  const canAttach = Boolean(initialData.subscription.features?.visit_attachments?.enabled) && canAction('visits.update')
 
   async function punchOut() {
     await perform(
@@ -333,6 +345,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
         setDetailedNotes('')
         setAttachmentDataUrl('')
         setAttachmentName('')
+        showToast({ type: 'success', title: 'Visit Saved', message: `Punched out with note "${result.workNote}".` })
       },
     )
   }
@@ -391,12 +404,18 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
         )
         setAddOpen(false)
         setEditingCompany(null)
+        showToast({
+          type: 'success',
+          title: editingCompany ? 'Company Updated' : 'Company Added',
+          message: `${(company as CompanyItem).name} saved.`,
+        })
       },
     )
   }
 
   const pageCount = Math.max(1, Math.ceil(visits.length / perPage))
-  const pageRows = visits.slice((page - 1) * perPage, page * perPage)
+  const safePage = Math.min(page, pageCount)
+  const pageRows = visits.slice((safePage - 1) * perPage, safePage * perPage)
 
   return (
     <AppShell
@@ -405,6 +424,9 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
         name: initialData.user.name,
         email: initialData.user.email,
         role: initialData.user.role,
+        isParent: initialData.user.isParent,
+        isTeamMember: initialData.user.isTeamMember,
+        allowedPages: initialData.user.allowedPages,
         streakDays,
         subscriptionStatus: initialData.subscription.status,
         daysRemaining: initialData.subscription.daysRemaining,
@@ -529,8 +551,8 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
                 <button
                   type="button"
                   className="hero-punch"
-                  disabled={!initialData.subscription.canAddData || !!active || busy}
-                  title={active ? 'Punch out of active visit first' : undefined}
+                  disabled={!initialData.subscription.canAddData || !canAction('visits.create') || !!active || busy}
+                  title={!canAction('visits.create') ? 'Your team role cannot punch in' : active ? 'Punch out of active visit first' : undefined}
                   onClick={() => punchIn(queue[0])}
                 >
                   {icon('play_arrow')} Punch in
@@ -591,9 +613,11 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
             >
               {icon('chevron_right')}
             </button>
-            <Link className="text-link" href="/companies">
-              All companies {icon('arrow_forward')}
-            </Link>
+            {canPage('companies') && (
+              <Link className="text-link" href="/companies">
+                All companies {icon('arrow_forward')}
+              </Link>
+            )}
           </div>
         </div>
         <div className="company-strip" id="company-strip">
@@ -608,6 +632,9 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
                 active={active}
                 busy={busy}
                 canAddData={initialData.subscription.canAddData}
+                canPunch={canAction('visits.create')}
+                canUpdate={canAction('companies.update')}
+                canDelete={canAction('companies.delete')}
                 onPunch={() => punchIn(company)}
                 onEdit={() => {
                   setEditingCompany(company)
@@ -625,7 +652,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
         serverNow={initialData.serverNow}
         completedWorkedSeconds={completedWorkedSeconds}
         todayCompleted={todayCompleted}
-        page={page}
+        page={safePage}
         perPage={perPage}
         pageCount={pageCount}
         setPage={setPage}
@@ -988,38 +1015,15 @@ function TodayVisitLogs({
           </tbody>
         </table>
       </div>
-      {visits.length > 5 && (
-        <div className="pagination">
-          <label>
-            SHOW{' '}
-            <select
-              value={perPage}
-              onChange={(event) => {
-                setPerPage(Number(event.target.value))
-                setPage(1)
-              }}
-            >
-              {[5, 10, 50, 100].map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>{' '}
-            PER PAGE
-          </label>
-          <span>
-            Showing {Math.min((page - 1) * perPage + 1, visits.length)} to {Math.min(page * perPage, visits.length)} of{' '}
-            {visits.length} total visits
-          </span>
-          <div>
-            <button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>
-              Prev
-            </button>
-            <button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>
-              Next
-            </button>
-          </div>
-        </div>
+      {visits.length > 0 && (
+        <DataPagination
+          totalItems={visits.length}
+          page={page}
+          pageSize={perPage}
+          onPageChange={setPage}
+          onPageSizeChange={setPerPage}
+          label="visits"
+        />
       )}
     </section>
   )

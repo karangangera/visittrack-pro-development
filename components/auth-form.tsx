@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { registerAccount } from '@/app/actions/auth'
+import { PasswordInput } from '@/components/ui-feedback'
 
 export function AuthForm({ mode }: { mode: 'sign-in' | 'sign-up' }) {
   const router = useRouter()
@@ -38,7 +39,7 @@ export function AuthForm({ mode }: { mode: 'sign-in' | 'sign-up' }) {
     {isSignUp && <label>Full name<input autoComplete="name" name="name" required minLength={2} maxLength={100} placeholder="Riya Sharma" /></label>}
     <label>Email address<input autoComplete="email" name="email" required type="email" maxLength={254} placeholder="you@company.com" /></label>
     {isSignUp && <label>Phone number <span className="optional-label">Optional</span><input autoComplete="tel" name="phone" type="tel" maxLength={32} placeholder="+91 98765 43210" /></label>}
-    <label>Password<input autoComplete={isSignUp ? 'new-password' : 'current-password'} name="password" required type="password" minLength={isSignUp ? 10 : 1} maxLength={128} placeholder={isSignUp ? 'At least 10 characters' : 'Enter your password'} /></label>
+    <label>Password<PasswordInput autoComplete={isSignUp ? 'new-password' : 'current-password'} name="password" required minLength={isSignUp ? 10 : 1} maxLength={128} placeholder={isSignUp ? 'At least 10 characters' : 'Enter your password'} /></label>
     {!isSignUp && <div className="forgot-row"><Link href="/forgot-password">Forgot password?</Link></div>}
     {isSignUp && <p className="password-hint">Use at least 10 characters with uppercase, lowercase, and a number.</p>}
     {error && <p className="auth-error" role="alert">{error}</p>}

@@ -45,9 +45,13 @@ export function CompanyCard({
   active,
   busy,
   canAddData,
+  canPunch = true,
+  canUpdate = true,
+  canDelete = true,
   onPunch,
   onEdit,
   onArchive,
+  onDelete,
   showArchive = false,
 }: {
   company: CompanyItem
@@ -56,13 +60,17 @@ export function CompanyCard({
   active: ActiveVisitInfo | null
   busy: boolean
   canAddData: boolean
+  canPunch?: boolean
+  canUpdate?: boolean
+  canDelete?: boolean
   onPunch: () => void
   onEdit: () => void
   onArchive?: () => void
+  onDelete?: () => void
   showArchive?: boolean
 }) {
   const isCurrent = active?.companyId === company.id
-  const disabled = busy || !canAddData || Boolean(active) || company.isArchived
+  const disabled = busy || !canAddData || !canPunch || Boolean(active) || company.isArchived
 
   return (
     <article className="company-card">
@@ -110,7 +118,9 @@ export function CompanyCard({
           className={`punch-button ${isCurrent ? 'is-punched' : ''}`}
           disabled={disabled}
           title={
-            company.isArchived
+            !canPunch
+              ? 'Your team role cannot punch in'
+              : company.isArchived
               ? 'Restore this company before visiting'
               : active
                 ? isCurrent
@@ -122,17 +132,19 @@ export function CompanyCard({
         >
           {icon(isCurrent ? 'stop_circle' : 'play_arrow')} {isCurrent ? 'In progress' : active ? 'In progress' : 'Punch in'}
         </button>
-        <button
-          type="button"
-          className="archive-button"
-          aria-label="Edit company"
-          title="Edit company"
-          disabled={busy || !canAddData}
-          onClick={onEdit}
-        >
-          {icon('edit')}
-        </button>
-        {showArchive && onArchive && (
+        {canUpdate && (
+          <button
+            type="button"
+            className="archive-button"
+            aria-label="Edit company"
+            title="Edit company"
+            disabled={busy || !canAddData}
+            onClick={onEdit}
+          >
+            {icon('edit')}
+          </button>
+        )}
+        {canUpdate && showArchive && onArchive && (
           <button
             type="button"
             className="archive-button"
@@ -142,6 +154,18 @@ export function CompanyCard({
             onClick={onArchive}
           >
             {icon(company.isArchived ? 'unarchive' : 'archive')}
+          </button>
+        )}
+        {canDelete && onDelete && (
+          <button
+            type="button"
+            className="archive-button company-delete-btn"
+            aria-label="Delete company"
+            title="Delete company (hides from directory, preserves history)"
+            disabled={busy || !canAddData || isCurrent}
+            onClick={onDelete}
+          >
+            {icon('delete')}
           </button>
         )}
       </div>
@@ -170,7 +194,7 @@ export function CompanyFormModal({
         <h2>{editingCompany ? 'Edit company' : 'Add a company'}</h2>
         <p>{editingCompany ? 'Update this client in your field directory.' : 'Add a client to your field directory.'}</p>
         <label>
-          Company name <span className="req-star">*</span>
+          <span className="add-modal-label-row">Company name <span className="req-star">*</span></span>
           <input
             name="name"
             required
@@ -182,11 +206,11 @@ export function CompanyFormModal({
         </label>
         <div className="form-row">
           <label>
-            City
+            <span className="add-modal-label-row">City</span>
             <input name="city" maxLength={120} defaultValue={editingCompany?.city ?? ''} placeholder="Pune, Maharashtra" />
           </label>
           <label>
-            Priority <span className="req-star">*</span>
+            <span className="add-modal-label-row">Priority <span className="req-star">*</span></span>
             <select name="priority" defaultValue={editingCompany?.priority ?? 'MEDIUM'}>
               <option value="HIGH">High</option>
               <option value="MEDIUM">Medium</option>
@@ -195,21 +219,21 @@ export function CompanyFormModal({
           </label>
         </div>
         <label>
-          Address
+          <span className="add-modal-label-row">Address</span>
           <input name="address" maxLength={250} defaultValue={editingCompany?.address ?? ''} placeholder="Street address" />
         </label>
         <div className="form-row">
           <label>
-            Contact person
+            <span className="add-modal-label-row">Contact person</span>
             <input name="contact" maxLength={120} defaultValue={editingCompany?.contactPerson ?? ''} placeholder="Full name" />
           </label>
           <label>
-            Phone
+            <span className="add-modal-label-row">Phone</span>
             <input name="phone" type="tel" maxLength={32} defaultValue={editingCompany?.phone ?? ''} placeholder="+91 ..." />
           </label>
         </div>
         <label>
-          Notes
+          <span className="add-modal-label-row">Notes</span>
           <input name="notes" maxLength={1000} defaultValue={editingCompany?.notes ?? ''} placeholder="Optional visit context" />
         </label>
         <button className="primary-button full-button" type="submit" disabled={busy}>

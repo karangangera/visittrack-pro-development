@@ -1,21 +1,20 @@
 import { desc, eq, inArray } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import SupportView from '@/components/support-view'
 import { db } from '@/lib/db'
 import { supportReplies, supportTickets } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
+import { requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SupportPage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('support')
 
   const [dashboard, tickets] = await Promise.all([
     getDashboardData(),
-    db.select().from(supportTickets).where(eq(supportTickets.userId, session.user.id)).orderBy(desc(supportTickets.updatedAt)),
+    db.select().from(supportTickets).where(eq(supportTickets.userId, actor.userId)).orderBy(desc(supportTickets.updatedAt)),
   ])
   if (!dashboard) redirect('/sign-in?error=inactive')
 
@@ -37,6 +36,9 @@ export default async function SupportPage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

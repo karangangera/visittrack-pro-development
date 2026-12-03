@@ -47,6 +47,7 @@ export default function AdminShell({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [topMenuOpen, setTopMenuOpen] = useState(false)
   const [sideMenuOpen, setSideMenuOpen] = useState(false)
   const [mobileDrawer, setMobileDrawer] = useState(false)
@@ -59,6 +60,15 @@ export default function AdminShell({
     perm === null || actor.role === 'SUPER_ADMIN' || actor.permissions.includes(perm)
 
   const visibleNav = ADMIN_NAV.filter((item) => canSee(item.perm))
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('tz_admin_sidebar_collapsed')
+      if (saved === '1') setSidebarCollapsed(true)
+    } catch {
+      // ignore
+    }
+  }, [])
 
   useEffect(() => {
     setTopMenuOpen(false)
@@ -96,6 +106,18 @@ export default function AdminShell({
       document.removeEventListener('keydown', onEsc)
     }
   }, [topMenuOpen, sideMenuOpen])
+
+  function toggleSidebar() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem('tz_admin_sidebar_collapsed', next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   async function handleLogout() {
     if (logoutLockRef.current || loggingOut) return
@@ -158,7 +180,7 @@ export default function AdminShell({
                   <Link role="menuitem" href="/admin/profile" onClick={() => setTopMenuOpen(false)}>
                     {icon('person')} Profile
                   </Link>
-                  <Link role="menuitem" href="/admin/profile?tab=password" onClick={() => setTopMenuOpen(false)}>
+                  <Link role="menuitem" href="/admin/profile?tab=password#change-password" onClick={() => setTopMenuOpen(false)}>
                     {icon('key')} Change Password
                   </Link>
                   <button type="button" role="menuitem" className="logout-action" disabled={loggingOut} onClick={handleLogout}>
@@ -171,42 +193,59 @@ export default function AdminShell({
         </div>
       </header>
       <div className="workspace">
-        <aside className={`sidebar admin-sidebar ${mobileDrawer ? 'admin-sidebar-open' : ''}`}>
-          <div className="sidebar-brand-chip">
-            <TrackzyLogo variant="symbol" height={18} />
-            <div className="workspace-label" style={{ marginBottom: 0, padding: 0 }}>PLATFORM MANAGEMENT</div>
+        <aside
+          className={`sidebar admin-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${mobileDrawer ? 'admin-sidebar-open' : ''}`}
+          aria-label="Admin navigation"
+        >
+          <div className="sidebar-top-control">
+            {!sidebarCollapsed && <span className="workspace-label" style={{ marginBottom: 0, padding: 0 }}>PLATFORM MENU</span>}
+            <button
+              type="button"
+              className="sidebar-collapse-btn"
+              aria-label={sidebarCollapsed ? 'Expand admin sidebar' : 'Collapse admin sidebar'}
+              title={sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+              onClick={toggleSidebar}
+            >
+              {icon(sidebarCollapsed ? 'chevron_right' : 'chevron_left')}
+            </button>
           </div>
           {visibleNav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
+              data-tooltip={item.label}
+              aria-label={item.label}
               className={`side-link ${pathname === item.href ? 'side-active' : ''}`}
             >
               {icon(item.icon)}
-              <span>{item.label}</span>
+              <span className="side-link-text">{item.label}</span>
             </Link>
           ))}
           <div className="side-bottom">
             <div className="account-row-wrap" ref={sideMenuRef}>
               <div className="account-row">
-                <div className="avatar small">{initials}</div>
-                <div className="account-copy">
-                  <strong>{actor.name}</strong>
-                  <span>{actor.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Sub-Admin'}</span>
-                </div>
-                <button
-                  type="button"
-                  className="account-more-btn"
-                  aria-label="Open sidebar account menu"
-                  aria-haspopup="menu"
-                  aria-expanded={sideMenuOpen}
-                  onClick={() => {
-                    setSideMenuOpen((v) => !v)
-                    setTopMenuOpen(false)
-                  }}
-                >
-                  {icon('more_horiz')}
-                </button>
+                <div className="avatar small" title={actor.name}>{initials}</div>
+                {!sidebarCollapsed && (
+                  <>
+                    <div className="account-copy">
+                      <strong>{actor.name}</strong>
+                      <span>{actor.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Sub-Admin'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="account-more-btn"
+                      aria-label="Open sidebar account menu"
+                      aria-haspopup="menu"
+                      aria-expanded={sideMenuOpen}
+                      onClick={() => {
+                        setSideMenuOpen((v) => !v)
+                        setTopMenuOpen(false)
+                      }}
+                    >
+                      {icon('more_horiz')}
+                    </button>
+                  </>
+                )}
               </div>
               {sideMenuOpen && (
                 <div className="profile-menu sidebar-profile-menu" role="menu">
@@ -216,7 +255,7 @@ export default function AdminShell({
                     <Link role="menuitem" href="/admin/profile" onClick={() => setSideMenuOpen(false)}>
                       {icon('person')} Profile
                     </Link>
-                    <Link role="menuitem" href="/admin/profile?tab=password" onClick={() => setSideMenuOpen(false)}>
+                    <Link role="menuitem" href="/admin/profile?tab=password#change-password" onClick={() => setSideMenuOpen(false)}>
                       {icon('key')} Change Password
                     </Link>
                     <button type="button" role="menuitem" className="logout-action" disabled={loggingOut} onClick={handleLogout}>

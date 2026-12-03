@@ -1,43 +1,29 @@
-import { and, count, desc, eq } from 'drizzle-orm'
-import { auth } from '@/auth'
-import { getImpersonatedUserId } from '@/lib/admin-rbac'
+import { and, count, desc, eq, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { companies, notifications, punchRecords, users } from '@/lib/db/schema'
+import { companies, notifications, punchRecords } from '@/lib/db/schema'
 import { getUserEntitlements } from '@/lib/plans'
 import { calculateStreak } from '@/lib/streak'
+import { getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const getIstDate = (date = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date)
 
 export async function getDashboardData() {
-  const session = await auth()
-  if (!session?.user?.id) return null
-  const isAdminActor = session.user.role === 'SUPER_ADMIN' || session.user.role === 'SUB_ADMIN'
-  const impersonatedId = isAdminActor ? await getImpersonatedUserId() : null
-  const userId = impersonatedId ?? session.user.id
+  const actor = await getWorkspaceActor()
+  if (!actor) return null
+
+  const userId = actor.userId
+  const tenantId = actor.tenantId
   const serverNow = new Date()
   const today = getIstDate(serverNow)
 
-  const [profile] = await db
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      role: users.role,
-      dailyTarget: users.dailyTarget,
-      streakDays: users.streakDays,
-      isActive: users.isActive,
-      deletedAt: users.deletedAt,
-      createdAt: users.createdAt,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1)
-  if (!profile || !profile.isActive || profile.deletedAt !== null) return null
-
   const [entitlements, companyRows, visitRows, historyRows, [active], punchDateRows, [unreadNotif]] = await Promise.all([
     getUserEntitlements(userId),
-    db.select().from(companies).where(eq(companies.userId, userId)).orderBy(desc(companies.createdAt)),
+    db
+      .select()
+      .from(companies)
+      .where(and(eq(companies.tenantId, tenantId), isNull(companies.deletedAt)))
+      .orderBy(desc(companies.createdAt)),
     db
       .select({
         id: punchRecords.id,
@@ -79,7 +65,7 @@ export async function getDashboardData() {
       })
       .from(punchRecords)
       .innerJoin(companies, eq(punchRecords.companyId, companies.id))
-      .where(eq(punchRecords.userId, userId))
+      .where(eq(punchRecords.tenantId, tenantId))
       .orderBy(desc(punchRecords.punchIn))
       .limit(500),
     db
@@ -112,15 +98,23 @@ export async function getDashboardData() {
     today,
   )
 
+  const canSeeCompanies = actor.isParent || actor.actions.has('companies.view')
+
   return {
     user: {
-      id: profile.id,
-      name: profile.name,
-      email: profile.email,
-      role: profile.role,
-      dailyTarget: profile.dailyTarget,
+      id: actor.userId,
+      tenantId: actor.tenantId,
+      name: actor.name,
+      email: actor.email,
+      role: actor.role,
+      isParent: actor.isParent,
+      isTeamMember: actor.isTeamMember,
+      teamRole: actor.teamRole,
+      allowedPages: Array.from(actor.pages),
+      allowedActions: Array.from(actor.actions),
+      dailyTarget: actor.dailyTarget,
       streakDays: liveStreakDays,
-      createdAt: profile.createdAt.toISOString(),
+      createdAt: actor.createdAt.toISOString(),
     },
     subscription: {
       status: entitlements.subscriptionStatus,
@@ -133,8 +127,10 @@ export async function getDashboardData() {
       features: entitlements.features,
     },
     unreadNotifications: unreadNotif?.total ?? 0,
-    impersonating: Boolean(impersonatedId),
-    companies: companyRows.map((company) => ({ ...company, createdAt: company.createdAt.toISOString() })),
+    impersonating: actor.impersonating,
+    companies: canSeeCompanies
+      ? companyRows.map((company) => ({ ...company, createdAt: company.createdAt.toISOString(), updatedAt: company.updatedAt.toISOString(), deletedAt: company.deletedAt?.toISOString() ?? null }))
+      : [],
     visits: visitRows.map((visit) => ({
       ...visit,
       punchIn: visit.punchIn.toISOString(),

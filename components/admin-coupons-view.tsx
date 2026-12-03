@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminCreateCoupon, adminDeleteCoupon, adminToggleCoupon } from '@/app/actions/admin-v2'
+import { DataPagination } from '@/components/ui-feedback'
 
 type CouponRow = {
   id: string
@@ -36,6 +37,11 @@ export default function AdminCouponsView({ coupons }: { coupons: CouponRow[] }) 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [msg, setMsg] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const pageCount = Math.max(1, Math.ceil(coupons.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedCoupons = coupons.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   async function run(fn: () => Promise<void>) {
     setBusy(true)
@@ -145,7 +151,7 @@ export default function AdminCouponsView({ coupons }: { coupons: CouponRow[] }) 
               <tr><th>CODE</th><th>DISCOUNT</th><th>PLANS</th><th>USED / LIMIT</th><th>VALID UNTIL</th><th>STATUS</th><th>ACTIONS</th></tr>
             </thead>
             <tbody>
-              {coupons.map((c) => (
+              {pagedCoupons.map((c) => (
                 <tr key={c.id}>
                   <td><strong>{c.code}</strong><br /><small>{c.description}</small></td>
                   <td className="numeric">{c.discountType === 'PERCENT' ? `${c.discountValue}%` : `Rs ${c.discountValue}`}</td>
@@ -169,6 +175,14 @@ export default function AdminCouponsView({ coupons }: { coupons: CouponRow[] }) 
             </tbody>
           </table>
         </div>
+        <DataPagination
+          totalItems={coupons.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="coupons"
+        />
       </section>
     </div>
   )

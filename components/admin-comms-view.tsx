@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminBroadcastAnnouncement, adminUpdateEmailTemplate } from '@/app/actions/admin-v2'
+import { DataPagination } from '@/components/ui-feedback'
 
 type AnnouncementRow = { id: string; title: string; body: string; targetPlanCode: string | null; sendEmail: boolean; createdByEmail: string; createdAt: string }
 type TemplateRow = { id: string; key: string; name: string; subject: string; bodyText: string; updatedAt: string }
@@ -28,6 +29,11 @@ export default function AdminCommsView({
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const pageCount = Math.max(1, Math.ceil(announcements.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedAnnouncements = announcements.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   async function run(fn: () => Promise<void>) {
     setBusy(true)
@@ -105,7 +111,7 @@ export default function AdminCommsView({
           <table>
             <thead><tr><th>TITLE</th><th>AUDIENCE</th><th>EMAIL</th><th>BY</th><th>DATE</th></tr></thead>
             <tbody>
-              {announcements.map((a) => (
+              {pagedAnnouncements.map((a) => (
                 <tr key={a.id}>
                   <td><strong>{a.title}</strong><br /><small>{a.body.slice(0, 90)}</small></td>
                   <td>{a.targetPlanCode || 'All users'}</td>
@@ -118,6 +124,14 @@ export default function AdminCommsView({
             </tbody>
           </table>
         </div>
+        <DataPagination
+          totalItems={announcements.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="announcements"
+        />
       </section>
 
       <section className="section-card">

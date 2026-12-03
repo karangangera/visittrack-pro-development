@@ -1,9 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { signIn } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { changePassword, deleteOwnAccount, updateProfile } from '@/app/actions/profile'
+import { PasswordInput } from '@/components/ui-feedback'
 import { compressImageFileInBrowser } from '@/lib/image-compression-client'
 import { getCities, getCountries, getStates } from '@/lib/locations'
 
@@ -43,6 +44,22 @@ export default function ProfileView({
   initialTab?: 'profile' | 'password'
 }) {
   const router = useRouter()
+  const changePwdSectionRef = useRef<HTMLFormElement>(null)
+  const currentPwdInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const wantsPwd =
+      initialTab === 'password' ||
+      (typeof window !== 'undefined' &&
+        (window.location.search.includes('tab=password') || window.location.hash === '#change-password'))
+    if (!wantsPwd) return
+    const timer = window.setTimeout(() => {
+      changePwdSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      currentPwdInputRef.current?.focus({ preventScroll: true })
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [initialTab])
+
   const [name, setName] = useState(initialUser.name ?? '')
   const [phone, setPhone] = useState(initialUser.phone ?? '')
   const [alternatePhone, setAlternatePhone] = useState(initialUser.alternatePhone ?? '')
@@ -361,6 +378,7 @@ export default function ProfileView({
 
       <form
         id="change-password"
+        ref={changePwdSectionRef}
         className={`section-card ${initialTab === 'password' ? 'section-highlight' : ''}`}
         onSubmit={handleChangePassword}
       >
@@ -386,8 +404,8 @@ export default function ProfileView({
         <div className="profile-grid">
           <label>
             <span>Current password <span className="req-star">*</span></span>
-            <input
-              type="password"
+            <PasswordInput
+              ref={currentPwdInputRef}
               name="currentPassword"
               required
               value={currentPassword}
@@ -397,8 +415,7 @@ export default function ProfileView({
           </label>
           <label>
             <span>New password <span className="req-star">*</span></span>
-            <input
-              type="password"
+            <PasswordInput
               name="newPassword"
               required
               value={newPassword}
@@ -408,8 +425,7 @@ export default function ProfileView({
           </label>
           <label>
             <span>Confirm new password <span className="req-star">*</span></span>
-            <input
-              type="password"
+            <PasswordInput
               name="confirmPassword"
               required
               value={confirmPassword}
@@ -451,8 +467,7 @@ export default function ProfileView({
           </label>
           <label>
             <span>Re-enter your password <span className="req-star">*</span></span>
-            <input
-              type="password"
+            <PasswordInput
               name="deletePassword"
               required
               value={deletePassword}

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createSupportTicket } from '@/app/actions/user-pages'
+import { DataPagination } from '@/components/ui-feedback'
 
 type TicketItem = {
   id: string
@@ -45,6 +46,11 @@ export default function SupportView({
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const pageCount = Math.max(1, Math.ceil(tickets.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedTickets = tickets.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   return (
     <div className="convert-stack">
@@ -135,7 +141,7 @@ export default function SupportView({
       <section className="section-card">
         <div className="section-card-head"><div><h2>My Tickets ({tickets.length})</h2><p>Track status and admin replies</p></div></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {tickets.map((t) => (
+          {pagedTickets.map((t) => (
             <div key={t.id} style={{ border: '1px solid #EDE6D8', borderRadius: '10px', padding: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <strong>{t.subject}</strong>
@@ -151,6 +157,16 @@ export default function SupportView({
           ))}
           {tickets.length === 0 && <p className="empty-row">No support tickets raised yet.</p>}
         </div>
+        {tickets.length > 0 && (
+          <DataPagination
+            totalItems={tickets.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+            label="tickets"
+          />
+        )}
       </section>
     </div>
   )

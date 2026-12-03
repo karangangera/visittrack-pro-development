@@ -9,15 +9,16 @@ export const dynamic = 'force-dynamic'
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reset?: string; loggedOut?: string; deleted?: string; error?: string }>
+  searchParams: Promise<{ reset?: string; loggedOut?: string; deleted?: string; error?: string; reason?: string; sessionExpired?: string }>
 }) {
   const session = await auth()
   if (session?.user) redirect('/')
   const sp = await searchParams
+  const permissionsUpdated = sp.sessionExpired === 'permissions' || sp.reason === 'session_expired'
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <Link href="/sign-in" className="auth-brand" aria-label="Trackzy">
+        <Link href="/" className="auth-brand" aria-label="Trackzy">
           <TrackzyLogo variant="wordmark" height={36} />
         </Link>
         <span className="auth-eyebrow">FIELD OPERATIONS, SIMPLIFIED</span>
@@ -26,6 +27,11 @@ export default async function SignInPage({
         {sp.reset === '1' && <p className="auth-success" role="status">Your password has been updated. Sign in with your new password.</p>}
         {sp.loggedOut === '1' && <p className="auth-success" role="status">You have been signed out securely.</p>}
         {sp.deleted === '1' && <p className="auth-error" role="status">Your account has been deactivated and can no longer sign in.</p>}
+        {permissionsUpdated && (
+          <p className="auth-error" role="status">
+            Your workspace permissions were updated by your team owner, or your session expired. Please sign in again.
+          </p>
+        )}
         <AuthForm mode="sign-in" />
         <p className="auth-switch">
           New to Trackzy? <Link href="/sign-up">Create a free account</Link>

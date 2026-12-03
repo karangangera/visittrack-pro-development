@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { DataPagination } from '@/components/ui-feedback'
 
 export type PaymentRow = {
   id: string
@@ -47,6 +48,11 @@ export default function BillingView({
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [error, setError] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
+  const pageCount = Math.max(1, Math.ceil(payments.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedPayments = payments.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   async function cancelAutoRenew() {
     setBusy(true)
@@ -144,7 +150,7 @@ export default function BillingView({
               </tr>
             </thead>
             <tbody>
-              {payments.map((p) => (
+              {pagedPayments.map((p) => (
                 <tr key={p.id}>
                   <td className="numeric">
                     {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' }).format(new Date(p.createdAt))}
@@ -184,6 +190,14 @@ export default function BillingView({
             </tbody>
           </table>
         </div>
+        <DataPagination
+          totalItems={payments.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="payments"
+        />
       </section>
     </div>
   )

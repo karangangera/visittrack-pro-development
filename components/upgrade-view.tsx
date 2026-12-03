@@ -19,6 +19,7 @@ export type PlanCardData = {
   name: string
   description: string | null
   monthlyPriceInr: number
+  monthlyDiscountInr?: number
   yearlyPriceInr: number
   yearlyDiscountPct: number
   trialDays: number
@@ -283,10 +284,17 @@ export default function UpgradeView({
       <div className="plans-grid">
         {plans.map((plan) => {
           const isCurrent = plan.code === currentPlanCode
-          const basePrice = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : plan.monthlyPriceInr
+          const monthlyDiscountInr = Math.max(0, plan.monthlyDiscountInr || 0)
+          const rawListPrice = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : plan.monthlyPriceInr
+          const basePrice =
+            billingCycle === 'MONTHLY' && plan.monthlyPriceInr > 0 && monthlyDiscountInr > 0
+              ? Math.max(1, plan.monthlyPriceInr - monthlyDiscountInr)
+              : rawListPrice
           const discounted =
             appliedCoupon && appliedCoupon.planCode === plan.code ? appliedCoupon.finalAmountInr : basePrice
           const isPaid = plan.monthlyPriceInr > 0
+          const totalSavings = Math.max(0, rawListPrice - discounted)
+          const savingsPct = rawListPrice > 0 && totalSavings > 0 ? Math.round((totalSavings / rawListPrice) * 100) : 0
 
           return (
             <article
@@ -302,11 +310,23 @@ export default function UpgradeView({
               <p className="plan-desc">{plan.description || 'Field operations plan'}</p>
               <div className="plan-price">
                 {isPaid ? (
-                  <>
-                    <strong className="numeric">Rs {discounted}</strong>
-                    <span>/{billingCycle === 'YEARLY' ? 'year' : 'month'}</span>
-                    {discounted < basePrice && <s className="plan-strike">Rs {basePrice}</s>}
-                  </>
+                  <div className="plan-price-row">
+                    <div className="plan-price-figures">
+                      <strong className="numeric plan-price-final">Rs {discounted}</strong>
+                      {discounted < rawListPrice && (
+                        <>
+                          <span className="plan-price-slash">/</span>
+                          <s className="plan-strike numeric">Rs {rawListPrice}</s>
+                        </>
+                      )}
+                      <span className="plan-cycle-unit">/{billingCycle === 'YEARLY' ? 'year' : 'month'}</span>
+                    </div>
+                    {totalSavings > 0 && (
+                      <small className="plan-discount-badge">
+                        Save Rs {totalSavings} ({savingsPct}% OFF)
+                      </small>
+                    )}
+                  </div>
                 ) : (
                   <>
                     <strong className="numeric">Rs 0</strong>

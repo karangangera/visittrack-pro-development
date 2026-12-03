@@ -1,8 +1,10 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { markAllNotificationsRead, markNotificationRead } from '@/app/actions/user-pages'
+import { DataPagination, showToast } from '@/components/ui-feedback'
 
 type NotifItem = {
   id: string
@@ -22,7 +24,12 @@ const icon = (name: string) => (
 
 export default function NotificationsView({ items }: { items: NotifItem[] }) {
   const router = useRouter()
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const unreadCount = items.filter((i) => !i.isRead).length
+  const pageCount = Math.max(1, Math.ceil(items.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const pagedItems = items.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   return (
     <section className="section-card">
@@ -34,9 +41,10 @@ export default function NotificationsView({ items }: { items: NotifItem[] }) {
         {unreadCount > 0 && (
           <button
             type="button"
-            className="map-button"
+            className="notif-mark-all-btn"
             onClick={async () => {
               await markAllNotificationsRead()
+              showToast({ type: 'success', title: 'Inbox Cleared', message: 'All notifications marked as read.' })
               router.refresh()
             }}
           >
@@ -46,7 +54,7 @@ export default function NotificationsView({ items }: { items: NotifItem[] }) {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {items.map((n) => (
+        {pagedItems.map((n) => (
           <div key={n.id} className={`notif-card ${n.isRead ? 'notif-read' : 'notif-unread'}`}>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -77,6 +85,16 @@ export default function NotificationsView({ items }: { items: NotifItem[] }) {
         ))}
         {items.length === 0 && <p className="empty-row">No notifications yet.</p>}
       </div>
+      {items.length > 0 && (
+        <DataPagination
+          totalItems={items.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="notifications"
+        />
+      )}
     </section>
   )
 }

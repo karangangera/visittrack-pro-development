@@ -16,6 +16,7 @@ type PlanRow = {
   name: string
   description: string | null
   monthlyPriceInr: number
+  monthlyDiscountInr: number
   yearlyPriceInr: number
   yearlyDiscountPct: number
   trialDays: number
@@ -270,6 +271,7 @@ function PlanEditorCard({
     name: string
     description: string
     monthlyPriceInr: number
+    monthlyDiscountInr: number
     yearlyPriceInr: number
     yearlyDiscountPct: number
     trialDays: number
@@ -279,10 +281,16 @@ function PlanEditorCard({
   const [name, setName] = useState(plan.name)
   const [description, setDescription] = useState(plan.description || '')
   const [monthly, setMonthly] = useState(String(plan.monthlyPriceInr))
+  const [monthlyDiscount, setMonthlyDiscount] = useState(String(plan.monthlyDiscountInr ?? 0))
   const [yearly, setYearly] = useState(String(plan.yearlyPriceInr))
   const [discountPct, setDiscountPct] = useState(String(plan.yearlyDiscountPct))
   const [trialDays, setTrialDays] = useState(String(plan.trialDays))
   const [isActive, setIsActive] = useState(plan.isActive)
+
+  const baseMonthlyNum = Math.max(0, Number(monthly) || 0)
+  const discNum = baseMonthlyNum > 0 ? Math.min(baseMonthlyNum - 1, Math.max(0, Number(monthlyDiscount) || 0)) : 0
+  const effectiveMonthly = Math.max(0, baseMonthlyNum - discNum)
+  const effectivePct = baseMonthlyNum > 0 && discNum > 0 ? Math.round((discNum / baseMonthlyNum) * 100) : 0
 
   return (
     <div className="plan-card">
@@ -295,10 +303,21 @@ function PlanEditorCard({
       <div className="profile-grid" style={{ gridTemplateColumns: '1fr' }}>
         <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label>Description <input value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-        <label>Monthly Price (Rs) <input type="number" value={monthly} onChange={(e) => setMonthly(e.target.value)} /></label>
-        <label>Yearly Price (Rs) <input type="number" value={yearly} onChange={(e) => setYearly(e.target.value)} /></label>
-        <label>Yearly Discount (%) <input type="number" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} /></label>
-        <label>Trial Days <input type="number" value={trialDays} onChange={(e) => setTrialDays(e.target.value)} /></label>
+        <label>Monthly Price (Rs) <input type="number" min={0} value={monthly} onChange={(e) => setMonthly(e.target.value)} /></label>
+        <label>
+          Monthly Discount (Rs)
+          <input type="number" min={0} max={Math.max(0, baseMonthlyNum - 1)} value={monthlyDiscount} onChange={(e) => setMonthlyDiscount(e.target.value)} />
+          {baseMonthlyNum > 0 && (
+            <small style={{ color: discNum > 0 ? '#0B4F4A' : '#7E8B86', fontSize: '10px', marginTop: '3px', fontWeight: 600 }}>
+              {discNum > 0
+                ? `Shown to users: Rs ${effectiveMonthly} / Rs ${baseMonthlyNum} (${effectivePct}% OFF · Save Rs ${discNum})`
+                : 'No monthly discount applied'}
+            </small>
+          )}
+        </label>
+        <label>Yearly Price (Rs) <input type="number" min={0} value={yearly} onChange={(e) => setYearly(e.target.value)} /></label>
+        <label>Yearly Discount (%) <input type="number" min={0} max={90} value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} /></label>
+        <label>Trial Days <input type="number" min={0} value={trialDays} onChange={(e) => setTrialDays(e.target.value)} /></label>
       </div>
       <button
         type="button"
@@ -310,6 +329,7 @@ function PlanEditorCard({
             name,
             description,
             monthlyPriceInr: Number(monthly),
+            monthlyDiscountInr: Number(monthlyDiscount) || 0,
             yearlyPriceInr: Number(yearly),
             yearlyDiscountPct: Number(discountPct),
             trialDays: Number(trialDays),

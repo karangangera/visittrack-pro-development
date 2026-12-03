@@ -2,6 +2,7 @@ export const ADMIN_PERMISSIONS = [
   { key: 'dashboard.view', label: 'View Admin Dashboard' },
   { key: 'users.view', label: 'View Users & Deleted Accounts' },
   { key: 'users.manage', label: 'Manage Users (Status, Passwords, Plan, Impersonate)' },
+  { key: 'companies.deleted.view', label: 'View Deleted / Inactive Companies' },
   { key: 'subscriptions.extend', label: 'Extend Trial / Grant Free Period' },
   { key: 'plans.manage', label: 'Manage Plans, Features & Trial Settings' },
   { key: 'coupons.manage', label: 'Manage Coupons' },

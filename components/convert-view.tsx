@@ -21,12 +21,16 @@ export default function ConvertView({
   initialUsed,
   limit,
   maxUploadMb,
+  canUse = true,
+  canDownload = true,
 }: {
   hasAccess: boolean
   isExpired: boolean
   initialUsed: number
   limit: number | null
   maxUploadMb: number
+  canUse?: boolean
+  canDownload?: boolean
 }) {
   const [used, setUsed] = useState(initialUsed)
   const [previewMode, setPreviewMode] = useState(false)
@@ -59,6 +63,10 @@ export default function ConvertView({
   }
 
   async function processFile(file: File) {
+    if (!canUse) {
+      setError('Permission denied: your team role does not allow Excel conversions.')
+      return
+    }
     if (quotaReached) {
       setError(`You have used all ${limit} conversions for this month. Upgrade for higher limits.`)
       return
@@ -211,7 +219,7 @@ export default function ConvertView({
           type="file"
           aria-label="Select file to convert to Excel"
           accept=".jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff,.avif,.pdf,.csv,.tsv,.doc,.docx,.xls,.xlsx,.txt"
-          disabled={busy || quotaReached}
+          disabled={busy || quotaReached || !canUse}
           onChange={(e) => {
             const f = e.target.files?.[0]
             if (f) void processFile(f)
@@ -220,11 +228,12 @@ export default function ConvertView({
         <button
           type="button"
           className="primary-button"
-          disabled={busy || quotaReached}
+          disabled={busy || quotaReached || !canUse}
           onClick={() => fileInputRef.current?.click()}
         >
           {icon('table_view')} {busy ? 'Converting…' : previewMode ? 'Select & Preview' : 'Select & Download .xlsx'}
         </button>
+        {!canUse && <p className="action-error" role="alert">Your team role has read-only access and cannot start new conversions.</p>}
       </section>
 
       {previewData && activeSheet && (
@@ -238,9 +247,11 @@ export default function ConvertView({
               <button type="button" className="map-button" onClick={() => setPreviewData(null)}>
                 Discard
               </button>
-              <button type="button" className="primary-button" disabled={busy} onClick={downloadEditedPreview}>
-                {icon('download')} {busy ? 'Building…' : 'Download .xlsx'}
-              </button>
+              {canDownload && (
+                <button type="button" className="primary-button" disabled={busy} onClick={downloadEditedPreview}>
+                  {icon('download')} {busy ? 'Building…' : 'Download .xlsx'}
+                </button>
+              )}
             </div>
           </div>
           {previewData.sheets.length > 1 && (

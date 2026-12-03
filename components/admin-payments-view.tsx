@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { adminMarkPaymentRefunded, adminSendPaymentReminder } from '@/app/actions/admin-v2'
+import { DataPagination } from '@/components/ui-feedback'
 
 type PaymentItem = {
   id: string
@@ -30,11 +31,16 @@ export default function AdminPaymentsView({ payments }: { payments: PaymentItem[
   const [filter, setFilter] = useState('ALL')
   const [msg, setMsg] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   const filtered = useMemo(
     () => (filter === 'ALL' ? payments : payments.filter((p) => p.status === filter)),
     [payments, filter],
   )
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const safePage = Math.min(page, pageCount)
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   return (
     <div className="convert-stack">
@@ -60,7 +66,7 @@ export default function AdminPaymentsView({ payments }: { payments: PaymentItem[
               <tr><th>DATE</th><th>USER</th><th>PLAN</th><th>AMOUNT</th><th>INVOICE</th><th>STATUS</th><th>ACTIONS</th></tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
+              {paged.map((p) => (
                 <tr key={p.id}>
                   <td className="numeric">{p.createdAt.slice(0, 10)}</td>
                   <td><strong>{p.userName}</strong><br /><small>{p.userEmail}</small></td>
@@ -118,6 +124,14 @@ export default function AdminPaymentsView({ payments }: { payments: PaymentItem[
             </tbody>
           </table>
         </div>
+        <DataPagination
+          totalItems={filtered.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          label="payments"
+        />
       </section>
     </div>
   )

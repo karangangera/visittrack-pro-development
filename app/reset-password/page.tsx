@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useState } from 'react'
 import { resetPasswordWithToken } from '@/app/actions/auth'
 import { TrackzyLogo } from '@/components/trackzy-logo'
+import { PasswordInput } from '@/components/ui-feedback'
 
 function ResetPasswordForm() {
   const router = useRouter()
@@ -50,8 +51,7 @@ function ResetPasswordForm() {
           <form className="auth-form" onSubmit={handleSubmit}>
             <label>
               <span>New password <span className="req-star">*</span></span>
-              <input
-                type="password"
+              <PasswordInput
                 name="password"
                 required
                 value={password}
@@ -61,8 +61,7 @@ function ResetPasswordForm() {
             </label>
             <label>
               <span>Confirm new password <span className="req-star">*</span></span>
-              <input
-                type="password"
+              <PasswordInput
                 name="confirmPassword"
                 required
                 value={confirmPassword}

@@ -1,19 +1,18 @@
 import { asc, eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import UpgradeView from '@/components/upgrade-view'
 import { db } from '@/lib/db'
 import { features, planFeatures, plans } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
 import { getRazorpayCredentials } from '@/lib/razorpay'
+import { requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function UpgradePage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  await requirePageAccess('upgrade')
 
   const [dashboard, allPlans, allFeatures, allPlanFeatures] = await Promise.all([
     getDashboardData(),
@@ -30,6 +29,7 @@ export default async function UpgradePage() {
     name: p.name,
     description: p.description,
     monthlyPriceInr: p.monthlyPriceInr,
+    monthlyDiscountInr: p.monthlyDiscountInr ?? 0,
     yearlyPriceInr: p.yearlyPriceInr,
     yearlyDiscountPct: p.yearlyDiscountPct,
     trialDays: p.trialDays,
@@ -54,6 +54,9 @@ export default async function UpgradePage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

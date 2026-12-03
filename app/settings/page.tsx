@@ -1,17 +1,16 @@
 import { eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import SettingsView from '@/components/settings-view'
 import { db } from '@/lib/db'
 import { users } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
+import { requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('settings')
 
   const [dashboard, [u]] = await Promise.all([
     getDashboardData(),
@@ -23,7 +22,7 @@ export default async function SettingsPage() {
         notifyBillingAlerts: users.notifyBillingAlerts,
       })
       .from(users)
-      .where(eq(users.id, session.user.id))
+      .where(eq(users.id, actor.userId))
       .limit(1),
   ])
   if (!dashboard || !u) redirect('/sign-in?error=inactive')
@@ -35,6 +34,9 @@ export default async function SettingsPage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,

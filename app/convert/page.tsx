@@ -1,20 +1,19 @@
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import ConvertView from '@/components/convert-view'
 import { getMonthlyUsage, getSettingNumber } from '@/lib/plans'
 import { getDashboardData } from '@/lib/queries'
+import { canPerform, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 export default async function ConvertPage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('convert')
 
   const [dashboard, usage, maxUploadMb] = await Promise.all([
     getDashboardData(),
-    getMonthlyUsage(session.user.id),
+    getMonthlyUsage(actor.userId),
     getSettingNumber('max_upload_mb', 10),
   ])
   if (!dashboard) redirect('/sign-in?error=inactive')
@@ -29,6 +28,9 @@ export default async function ConvertPage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,
@@ -45,6 +47,8 @@ export default async function ConvertPage() {
         initialUsed={usage.conversionsThisMonth}
         limit={policy?.limitValue ?? null}
         maxUploadMb={maxUploadMb}
+        canUse={canPerform(actor, 'convert.use')}
+        canDownload={canPerform(actor, 'convert.download')}
       />
     </AppShell>
   )

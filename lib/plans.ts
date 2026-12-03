@@ -1,4 +1,4 @@
-import { and, count, eq, gte, sql } from 'drizzle-orm'
+import { and, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   companies,
@@ -53,9 +53,18 @@ export async function getUserEntitlements(userId: string): Promise<UserEntitleme
   await ensurePlatformBootstrapped()
   const now = new Date()
 
-  const [[sub], [user]] = await Promise.all([
-    db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).limit(1),
-    db.select({ role: users.role, teamOwnerId: users.teamOwnerId, name: users.name, email: users.email }).from(users).where(eq(users.id, userId)).limit(1),
+  const [user] = await db
+    .select({ role: users.role, teamOwnerId: users.teamOwnerId, name: users.name, email: users.email })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+
+  const billingOwnerId = user?.teamOwnerId || userId
+  const [[sub], [ownerUser]] = await Promise.all([
+    db.select().from(subscriptions).where(eq(subscriptions.userId, billingOwnerId)).limit(1),
+    billingOwnerId === userId
+      ? Promise.resolve([user])
+      : db.select({ role: users.role, teamOwnerId: users.teamOwnerId, name: users.name, email: users.email }).from(users).where(eq(users.id, billingOwnerId)).limit(1),
   ])
 
   const allPlans = await db.select().from(plans)
@@ -90,9 +99,9 @@ export async function getUserEntitlements(userId: string): Promise<UserEntitleme
     }
   }
 
-  // Trigger 3-day / 1-day expiry reminder non-blocking if needed
-  if (sub && !isExpired && user && daysRemaining <= 3 && ['TRIAL', 'ACTIVE'].includes(sub.status)) {
-    void maybeSendExpiryReminder(sub, user, daysRemaining, activePlan.name)
+  // Trigger 3-day / 1-day expiry reminder non-blocking for workspace owner only
+  if (sub && !isExpired && ownerUser && daysRemaining <= 3 && ['TRIAL', 'ACTIVE'].includes(sub.status) && !user?.teamOwnerId) {
+    void maybeSendExpiryReminder(sub, ownerUser, daysRemaining, activePlan.name)
   }
 
   return {
@@ -153,22 +162,30 @@ async function maybeSendExpiryReminder(
 }
 
 export async function getMonthlyUsage(userId: string) {
+  const [u] = await db.select({ teamOwnerId: users.teamOwnerId }).from(users).where(eq(users.id, userId)).limit(1)
+  const tenantId = u?.teamOwnerId || userId
   const monthStart = new Date()
   monthStart.setDate(1)
   monthStart.setHours(0, 0, 0, 0)
 
+  const tenantUsers = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(sql`(${users.id} = ${tenantId} OR ${users.teamOwnerId} = ${tenantId})`, isNull(users.deletedAt)))
+  const tenantUserIds = tenantUsers.length ? tenantUsers.map((r) => r.id) : [tenantId]
+
   const [[compCount], [visitsMonth], [conversionsMonth], [teamCount]] = await Promise.all([
-    db.select({ total: count() }).from(companies).where(eq(companies.userId, userId)),
+    db.select({ total: count() }).from(companies).where(and(eq(companies.tenantId, tenantId), isNull(companies.deletedAt))),
     db
       .select({ total: count() })
       .from(punchRecords)
-      .where(and(eq(punchRecords.userId, userId), gte(punchRecords.createdAt, monthStart))),
+      .where(and(eq(punchRecords.tenantId, tenantId), gte(punchRecords.createdAt, monthStart))),
     db
       .select({ total: count() })
       .from(conversionLogs)
       .where(
         and(
-          eq(conversionLogs.userId, userId),
+          inArray(conversionLogs.userId, tenantUserIds),
           eq(conversionLogs.status, 'SUCCESS'),
           gte(conversionLogs.createdAt, monthStart),
         ),
@@ -176,7 +193,7 @@ export async function getMonthlyUsage(userId: string) {
     db
       .select({ total: count() })
       .from(users)
-      .where(and(eq(users.teamOwnerId, userId), sql`${users.deletedAt} IS NULL`)),
+      .where(and(eq(users.teamOwnerId, tenantId), isNull(users.deletedAt))),
   ])
 
   return {

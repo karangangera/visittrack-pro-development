@@ -1,5 +1,6 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { GlobalUiProvider } from '@/components/ui-feedback'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -60,7 +61,7 @@ export default function RootLayout({
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&amp;display=swap" />
       </head>
       <body className="antialiased">
-        {children}
+        <GlobalUiProvider>{children}</GlobalUiProvider>
         {process.env.VERCEL === '1' && <Analytics />}
       </body>
     </html>

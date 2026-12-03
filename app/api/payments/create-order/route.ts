@@ -31,7 +31,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Selected plan is not available for checkout.' }, { status: 400 })
   }
 
-  const grossAmountInr = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : plan.monthlyPriceInr
+  const monthlyNet = Math.max(1, plan.monthlyPriceInr - Math.max(0, plan.monthlyDiscountInr || 0))
+  const grossAmountInr = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : monthlyNet
   let discountInr = 0
   let finalAmountInr = grossAmountInr
   let couponId: string | null = null

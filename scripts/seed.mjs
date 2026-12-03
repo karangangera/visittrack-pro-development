@@ -44,8 +44,8 @@ try {
   for (const company of demoCompanies) {
     let result = await pool.query('SELECT id FROM visittrack_companies WHERE user_id = $1 AND name = $2 LIMIT 1', [rep.id, company.name])
     if (!result.rows[0]) result = await pool.query(
-      `INSERT INTO visittrack_companies (user_id, name, contact_person, phone, address, city, priority)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::visittrack_priority) RETURNING id`,
+      `INSERT INTO visittrack_companies (user_id, tenant_id, name, contact_person, phone, address, city, priority)
+       VALUES ($1, $1, $2, $3, $4, $5, $6, $7::visittrack_priority) RETURNING id`,
       [rep.id, company.name, company.contact, company.phone, company.address, company.city, company.priority],
     )
     companyIds.push(result.rows[0].id)
@@ -59,8 +59,8 @@ try {
   if (!existingToday.rows.length) {
     for (const record of records) {
       await pool.query(
-        `INSERT INTO visittrack_punch_records (user_id, company_id, date_ist, punch_in, punch_out, duration_seconds, duration_minutes, break_seconds, status, work_note)
-         VALUES ($1, $2, $3, ($3::date + $4::time) AT TIME ZONE 'Asia/Kolkata', ($3::date + $5::time) AT TIME ZONE 'Asia/Kolkata', $6, $7, $8, 'COMPLETED', $9)`,
+        `INSERT INTO visittrack_punch_records (user_id, tenant_id, company_id, date_ist, punch_in, punch_out, duration_seconds, duration_minutes, break_seconds, status, work_note)
+         VALUES ($1, $1, $2, $3, ($3::date + $4::time) AT TIME ZONE 'Asia/Kolkata', ($3::date + $5::time) AT TIME ZONE 'Asia/Kolkata', $6, $7, $8, 'COMPLETED', $9)`,
         [rep.id, record.companyId, today, record.start, record.end, record.duration, Math.round(record.duration / 60), record.breakSeconds, record.note],
       )
     }

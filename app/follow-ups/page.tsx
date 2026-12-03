@@ -1,17 +1,17 @@
 import { desc, eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
 import AppShell from '@/components/app-shell'
 import FollowUpsView from '@/components/followups-view'
 import { db } from '@/lib/db'
 import { companies, followUps } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
+import { canPerform, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
 export default async function FollowUpsPage() {
-  const session = await auth()
-  if (!session?.user?.id) redirect('/sign-in')
+  const actor = await requirePageAccess('follow_ups')
+  const canViewTeam = actor.isParent || canPerform(actor, 'reports.view_team')
 
   const [dashboard, rows] = await Promise.all([
     getDashboardData(),
@@ -27,7 +27,7 @@ export default async function FollowUpsPage() {
       })
       .from(followUps)
       .innerJoin(companies, eq(companies.id, followUps.companyId))
-      .where(eq(followUps.userId, session.user.id))
+      .where(canViewTeam ? eq(followUps.tenantId, actor.tenantId) : eq(followUps.userId, actor.userId))
       .orderBy(desc(followUps.dueAt)),
   ])
   if (!dashboard) redirect('/sign-in?error=inactive')
@@ -41,6 +41,9 @@ export default async function FollowUpsPage() {
         name: dashboard.user.name,
         email: dashboard.user.email,
         role: dashboard.user.role,
+        isParent: dashboard.user.isParent,
+        isTeamMember: dashboard.user.isTeamMember,
+        allowedPages: dashboard.user.allowedPages,
         streakDays: dashboard.user.streakDays,
         subscriptionStatus: dashboard.subscription.status,
         daysRemaining: dashboard.subscription.daysRemaining,
@@ -56,6 +59,9 @@ export default async function FollowUpsPage() {
         hasAccess={hasAccess}
         companies={dashboard.companies.filter((c) => !c.isArchived).map((c) => ({ id: c.id, name: c.name }))}
         items={rows.map((r) => ({ ...r, dueAt: r.dueAt.toISOString() }))}
+        canCreate={canPerform(actor, 'followups.create')}
+        canUpdate={canPerform(actor, 'followups.update')}
+        canDelete={canPerform(actor, 'followups.delete')}
       />
     </AppShell>
   )

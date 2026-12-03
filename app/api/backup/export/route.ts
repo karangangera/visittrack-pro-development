@@ -1,30 +1,34 @@
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq, isNull } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
-import { auth } from '@/auth'
 import { db } from '@/lib/db'
 import { companies, followUps, punchRecords } from '@/lib/db/schema'
 import { buildWorkbookBuffer } from '@/lib/excel'
 import { assertFeatureAllowed } from '@/lib/plans'
+import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
 const fmtDuration = (seconds: number) => {
-  const s = Math.max(0, seconds)
+  const s = Math.max(0, Math.floor(seconds))
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
 export async function GET() {
-  const session = await auth()
-  if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const actor = await getWorkspaceActor()
+  if (!actor) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!actor.isParent && !canPerform(actor, 'companies.export') && !canPerform(actor, 'reports.export')) {
+    return NextResponse.json({ error: 'Permission denied: backup export disabled.' }, { status: 403 })
+  }
 
   try {
-    await assertFeatureAllowed(session.user.id, 'data_backup_export')
+    await assertFeatureAllowed(actor.tenantId, 'data_backup_export')
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Pro plan required' }, { status: 403 })
   }
 
+  const canViewTeam = actor.isParent || canPerform(actor, 'reports.view_team')
   const [companyRows, visitRows, followUpRows] = await Promise.all([
-    db.select().from(companies).where(eq(companies.userId, session.user.id)).orderBy(desc(companies.createdAt)),
+    db.select().from(companies).where(and(eq(companies.tenantId, actor.tenantId), isNull(companies.deletedAt))).orderBy(desc(companies.createdAt)),
     db
       .select({
         dateIst: punchRecords.dateIst,
@@ -39,7 +43,7 @@ export async function GET() {
       })
       .from(punchRecords)
       .innerJoin(companies, eq(companies.id, punchRecords.companyId))
-      .where(eq(punchRecords.userId, session.user.id))
+      .where(canViewTeam ? eq(punchRecords.tenantId, actor.tenantId) : eq(punchRecords.userId, actor.userId))
       .orderBy(desc(punchRecords.punchIn)),
     db
       .select({
@@ -51,7 +55,7 @@ export async function GET() {
       })
       .from(followUps)
       .innerJoin(companies, eq(companies.id, followUps.companyId))
-      .where(eq(followUps.userId, session.user.id))
+      .where(canViewTeam ? eq(followUps.tenantId, actor.tenantId) : eq(followUps.userId, actor.userId))
       .orderBy(desc(followUps.dueAt)),
   ])
 

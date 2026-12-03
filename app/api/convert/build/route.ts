@@ -1,33 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
-import { auth } from '@/auth'
 import { buildExcelFromExtractedSheets, ExtractedSheet } from '@/lib/convert-to-excel'
 import { db } from '@/lib/db'
-import { conversionLogs, users } from '@/lib/db/schema'
+import { conversionLogs } from '@/lib/db/schema'
 import { assertFeatureAllowed, getMonthlyUsage } from '@/lib/plans'
+import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function POST(request: NextRequest) {
   const startedAt = Date.now()
-  const session = await auth()
-  if (!session?.user?.id) {
+  const actor = await getWorkspaceActor()
+  if (!actor) {
     return NextResponse.json({ error: 'Please sign in to continue.' }, { status: 401 })
   }
-
-  const [user] = await db
-    .select({ id: users.id, name: users.name, companyName: users.companyName, isActive: users.isActive, deletedAt: users.deletedAt })
-    .from(users)
-    .where(eq(users.id, session.user.id))
-    .limit(1)
-  if (!user || !user.isActive || user.deletedAt !== null) {
-    return NextResponse.json({ error: 'Account inactive.' }, { status: 403 })
+  if (!actor.isParent && (!actor.pages.has('convert') || !canPerform(actor, 'convert.download'))) {
+    return NextResponse.json({ error: 'Permission denied: your team role cannot download converted Excel files.' }, { status: 403 })
   }
 
   let entitlements
   let policy
   try {
-    const allowed = await assertFeatureAllowed(user.id, 'doc_to_excel_per_month')
+    const allowed = await assertFeatureAllowed(actor.userId, 'doc_to_excel_per_month')
     entitlements = allowed.entitlements
     policy = allowed.policy
   } catch (err) {
@@ -37,7 +30,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const usage = await getMonthlyUsage(user.id)
+  const usage = await getMonthlyUsage(actor.userId)
   if (policy.limitValue !== null && usage.conversionsThisMonth >= policy.limitValue) {
     return NextResponse.json(
       { error: `Monthly conversion quota reached (${usage.conversionsThisMonth}/${policy.limitValue}).` },
@@ -57,13 +50,13 @@ export async function POST(request: NextRequest) {
   }
 
   const branding = entitlements.features.custom_branding_exports?.enabled
-    ? { companyName: user.companyName || user.name, subtitle: 'Converted Workbook' }
+    ? { companyName: actor.companyName || actor.name, subtitle: 'Converted Workbook' }
     : undefined
 
   const buffer = await buildExcelFromExtractedSheets(body.sheets, branding)
 
   await db.insert(conversionLogs).values({
-    userId: user.id,
+    userId: actor.userId,
     fileType: String(body.fileType || 'PREVIEW').slice(0, 20),
     fileSizeBytes: Number(body.fileSizeBytes) || 0,
     status: 'SUCCESS',

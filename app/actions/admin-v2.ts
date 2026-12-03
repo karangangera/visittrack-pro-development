@@ -6,6 +6,7 @@ import { and, count, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import {
   AdminPermission,
+  hasPermission,
   logAdminAudit,
   requireAdminActor,
   setImpersonationCookie,
@@ -38,7 +39,8 @@ import { getMonthlyUsage } from '@/lib/plans'
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 
 export async function adminInspectUser(userId: string) {
-  await requireAdminActor('users.view')
+  const actor = await requireAdminActor('users.view')
+  const canViewDeletedCompanies = hasPermission(actor, 'companies.deleted.view')
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
   if (!user) throw new Error('User not found.')
 
@@ -56,7 +58,11 @@ export async function adminInspectUser(userId: string) {
       .leftJoin(plans, eq(plans.id, subscriptions.planId))
       .where(eq(subscriptions.userId, userId))
       .limit(1),
-    db.select().from(companies).where(eq(companies.userId, userId)).orderBy(desc(companies.createdAt)),
+    db
+      .select()
+      .from(companies)
+      .where(canViewDeletedCompanies ? eq(companies.userId, userId) : and(eq(companies.userId, userId), isNull(companies.deletedAt)))
+      .orderBy(desc(companies.createdAt)),
     db
       .select({ totalVisits: count() })
       .from(punchRecords)
@@ -112,6 +118,7 @@ export async function adminInspectUser(userId: string) {
       ...usage,
       totalVisitsAllTime: visitStats[0]?.totalVisits ?? 0,
     },
+    canViewDeletedCompanies,
     companies: companyList.map((c) => ({
       id: c.id,
       name: c.name,
@@ -120,6 +127,7 @@ export async function adminInspectUser(userId: string) {
       contactPerson: c.contactPerson,
       phone: c.phone,
       isArchived: c.isArchived,
+      deletedAt: c.deletedAt?.toISOString() ?? null,
       createdAt: c.createdAt.toISOString(),
     })),
     loginHistory: logins.map((l) => ({
@@ -133,6 +141,30 @@ export async function adminInspectUser(userId: string) {
       createdAt: p.createdAt.toISOString(),
     })),
   }
+}
+
+export async function adminRestoreCompany(companyId: string) {
+  const actor = await requireAdminActor('users.manage')
+  if (!hasPermission(actor, 'companies.deleted.view')) {
+    throw new Error('Permission required to view or restore deleted companies.')
+  }
+  const [restored] = await db
+    .update(companies)
+    .set({ deletedAt: null, deletedByUserId: null, isArchived: false })
+    .where(eq(companies.id, companyId))
+    .returning()
+  if (!restored) throw new Error('Company not found.')
+  await logAdminAudit({
+    actor,
+    action: 'COMPANY_RESTORED',
+    targetType: 'COMPANY',
+    targetId: companyId,
+    details: { name: restored.name, userId: restored.userId },
+  })
+  revalidatePath('/admin/users')
+  revalidatePath('/')
+  revalidatePath('/companies')
+  return { ok: true }
 }
 
 export async function adminSetUserStatus(userId: string, isActive: boolean) {
@@ -339,18 +371,23 @@ export async function adminUpdatePlan(input: {
   name: string
   description: string
   monthlyPriceInr: number
+  monthlyDiscountInr: number
   yearlyPriceInr: number
   yearlyDiscountPct: number
   trialDays: number
   isActive: boolean
 }) {
   const actor = await requireAdminActor('plans.manage')
+  const monthlyPriceInr = Math.max(0, Math.round(Number(input.monthlyPriceInr) || 0))
+  const rawMonthlyDisc = Math.max(0, Math.round(Number(input.monthlyDiscountInr) || 0))
+  const monthlyDiscountInr = monthlyPriceInr > 0 ? Math.min(monthlyPriceInr - 1, rawMonthlyDisc) : 0
   await db
     .update(plans)
     .set({
       name: clean(input.name, 60) || 'Plan',
       description: clean(input.description, 300),
-      monthlyPriceInr: Math.max(0, Math.round(Number(input.monthlyPriceInr) || 0)),
+      monthlyPriceInr,
+      monthlyDiscountInr,
       yearlyPriceInr: Math.max(0, Math.round(Number(input.yearlyPriceInr) || 0)),
       yearlyDiscountPct: Math.min(90, Math.max(0, Math.round(Number(input.yearlyDiscountPct) || 0))),
       trialDays: Math.max(0, Math.round(Number(input.trialDays) || 0)),
@@ -359,9 +396,10 @@ export async function adminUpdatePlan(input: {
     })
     .where(eq(plans.id, input.id))
 
-  await logAdminAudit({ actor, action: 'PLAN_UPDATED', targetType: 'PLAN', targetId: input.id, details: { name: input.name } })
+  await logAdminAudit({ actor, action: 'PLAN_UPDATED', targetType: 'PLAN', targetId: input.id, details: { name: input.name, monthlyPriceInr, monthlyDiscountInr } })
   revalidatePath('/admin/plans')
   revalidatePath('/upgrade')
+  revalidatePath('/')
   return { ok: true }
 }
 
@@ -370,6 +408,7 @@ export async function adminCreatePlan(input: {
   name: string
   description: string
   monthlyPriceInr: number
+  monthlyDiscountInr?: number
   yearlyPriceInr: number
   yearlyDiscountPct: number
   trialDays: number
@@ -379,13 +418,18 @@ export async function adminCreatePlan(input: {
   const name = clean(input.name, 60)
   if (code.length < 2 || name.length < 2) throw new Error('Plan code and name are required.')
 
+  const monthlyPriceInr = Math.max(0, Math.round(Number(input.monthlyPriceInr) || 0))
+  const rawMonthlyDisc = Math.max(0, Math.round(Number(input.monthlyDiscountInr) || 0))
+  const monthlyDiscountInr = monthlyPriceInr > 0 ? Math.min(monthlyPriceInr - 1, rawMonthlyDisc) : 0
+
   const [created] = await db
     .insert(plans)
     .values({
       code,
       name,
       description: clean(input.description, 300),
-      monthlyPriceInr: Math.max(0, Math.round(Number(input.monthlyPriceInr) || 0)),
+      monthlyPriceInr,
+      monthlyDiscountInr,
       yearlyPriceInr: Math.max(0, Math.round(Number(input.yearlyPriceInr) || 0)),
       yearlyDiscountPct: Math.min(90, Math.max(0, Math.round(Number(input.yearlyDiscountPct) || 0))),
       trialDays: Math.max(0, Math.round(Number(input.trialDays) || 0)),

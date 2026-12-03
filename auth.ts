@@ -51,6 +51,25 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!email || !password || password.length > 200) return null
       const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
       if (!user || !user.isActive || user.deletedAt !== null || !(await compare(password, user.passwordHash))) return null
+
+      let tenantOwnerId: string | null = null
+      let teamPermissionVersion = 0
+      if (user.teamOwnerId) {
+        const [parent] = await db
+          .select({
+            id: users.id,
+            isActive: users.isActive,
+            deletedAt: users.deletedAt,
+            teamPermissionVersion: users.teamPermissionVersion,
+          })
+          .from(users)
+          .where(eq(users.id, user.teamOwnerId))
+          .limit(1)
+        if (!parent || !parent.isActive || parent.deletedAt !== null) return null
+        tenantOwnerId = parent.id
+        teamPermissionVersion = parent.teamPermissionVersion
+      }
+
       await Promise.all([
         db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id)),
         db.insert(loginHistory).values({ userId: user.id, ipAddress: 'web', userAgent: 'browser' }),
@@ -61,6 +80,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         email: user.email,
         role: user.role,
         passwordFingerprint: user.passwordHash.slice(0, 16),
+        tenantOwnerId,
+        teamPermissionVersion,
       }
     },
   })],
@@ -70,6 +91,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = user.id
         token.role = user.role
         token.passwordFingerprint = user.passwordFingerprint
+        token.tenantOwnerId = user.tenantOwnerId ?? null
+        token.teamPermissionVersion = user.teamPermissionVersion ?? 0
       } else if (token.id) {
         if (!token.passwordFingerprint) return null
         const [current] = await db
@@ -78,11 +101,40 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             role: users.role,
             isActive: users.isActive,
             deletedAt: users.deletedAt,
+            teamOwnerId: users.teamOwnerId,
           })
           .from(users)
           .where(eq(users.id, String(token.id)))
           .limit(1)
         if (!current?.isActive || current.deletedAt !== null || current.passwordHash.slice(0, 16) !== token.passwordFingerprint) return null
+
+        if (current.teamOwnerId) {
+          // Enforce tenant-scoped team permission version invalidation for Team Members ONLY
+          if (!token.teamPermissionVersion || token.tenantOwnerId !== current.teamOwnerId) {
+            return null
+          }
+          const [parent] = await db
+            .select({
+              isActive: users.isActive,
+              deletedAt: users.deletedAt,
+              teamPermissionVersion: users.teamPermissionVersion,
+            })
+            .from(users)
+            .where(eq(users.id, current.teamOwnerId))
+            .limit(1)
+          if (
+            !parent ||
+            !parent.isActive ||
+            parent.deletedAt !== null ||
+            parent.teamPermissionVersion !== token.teamPermissionVersion
+          ) {
+            return null
+          }
+        } else if (token.tenantOwnerId) {
+          // User was removed from their team since signing in -> force re-authentication
+          return null
+        }
+
         token.role = current.role
       }
       return token
@@ -90,6 +142,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async session({ session, token }) {
       if (session.user) {
         session.user.id = String(token.id)
+        session.user.tenantOwnerId = typeof token.tenantOwnerId === 'string' ? token.tenantOwnerId : null
         session.user.role =
           token.role === 'SUPER_ADMIN'
             ? 'SUPER_ADMIN'

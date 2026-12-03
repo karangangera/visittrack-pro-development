@@ -21,7 +21,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Select a valid paid plan first.' }, { status: 400 })
   }
 
-  const grossInr = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : plan.monthlyPriceInr
+  const monthlyNet = Math.max(1, plan.monthlyPriceInr - Math.max(0, plan.monthlyDiscountInr || 0))
+  const grossInr = billingCycle === 'YEARLY' ? plan.yearlyPriceInr : monthlyNet
   const result = await validateCouponForPlan(code, plan.code, grossInr)
   if ('error' in result) {
     return NextResponse.json({ error: result.error }, { status: 400 })
