@@ -389,7 +389,7 @@ export default function TeamView({
               {icon('person_add')} {busy ? 'Adding…' : 'Invite Member'}
             </button>
           </div>
-          <div className="profile-grid" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', marginBottom: '16px' }}>
+          <div className="team-invite-grid">
             <label>
               <span>Member Name <span className="req-star">*</span></span>
               <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Arjun Verma" />

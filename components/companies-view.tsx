@@ -271,14 +271,13 @@ export default function CompaniesView({
             <p>
               This company will become inactive and hidden from your view. Historical visit reports remain intact, and platform admins can still review or restore it.
             </p>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
               <button type="button" className="map-button" onClick={() => setDeletingCompany(null)}>
                 Cancel
               </button>
               <button
                 type="button"
                 className="punch-out"
-                style={{ flex: 1, minHeight: '36px', borderRadius: '8px', border: 0, fontWeight: 700, fontSize: '12px' }}
                 disabled={busy}
                 onClick={() => {
                   const target = deletingCompany
