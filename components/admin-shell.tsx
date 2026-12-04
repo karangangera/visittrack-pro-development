@@ -141,7 +141,7 @@ export default function AdminShell({
   return (
     <main className="app-shell">
       <header className="topbar">
-        <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="Trackzy Admin Console">
+        <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="TrackzySoft Admin Console">
           <TrackzyLogo variant="wordmark" height={31} responsive />
           <span className="pro-badge">ADMIN</span>
         </Link>

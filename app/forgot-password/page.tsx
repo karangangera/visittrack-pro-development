@@ -30,7 +30,7 @@ export default function ForgotPasswordPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <Link href="/sign-in" className="auth-brand" aria-label="Trackzy">
+        <Link href="/sign-in" className="auth-brand" aria-label="TrackzySoft">
           <TrackzyLogo variant="wordmark" height={36} />
         </Link>
         <span className="auth-eyebrow">ACCOUNT RECOVERY</span>

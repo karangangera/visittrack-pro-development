@@ -193,7 +193,7 @@ export default function ReportsView({
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `trackzy-report-${report.from}-to-${report.to}.xlsx`
+      link.download = `trackzysoft-report-${report.from}-to-${report.to}.xlsx`
       link.click()
       URL.revokeObjectURL(url)
     } catch (e) {

@@ -156,9 +156,9 @@ export async function fulfillCapturedPayment(input: {
   if (user) {
     await sendEmail({
       to: user.email,
-      subject: `Payment confirmed — ${plan?.name ?? 'Trackzy'} (${invoiceNumber})`,
+      subject: `Payment confirmed — ${plan?.name ?? 'TrackzySoft'} (${invoiceNumber})`,
       templateKey: 'payment_success',
-      text: `Hi ${user.name},\n\nYour payment of Rs ${existing.finalAmountInr} for the ${plan?.name ?? 'Trackzy'} (${existing.billingCycle}) plan succeeded.\n\nInvoice Number: ${invoiceNumber}\nPayment ID: ${input.paymentId}\n\nYou can download your PDF invoice anytime from the Billing & Invoices page.`,
+      text: `Hi ${user.name},\n\nYour payment of Rs ${existing.finalAmountInr} for the ${plan?.name ?? 'TrackzySoft'} (${existing.billingCycle}) plan succeeded.\n\nInvoice Number: ${invoiceNumber}\nPayment ID: ${input.paymentId}\n\nYou can download your PDF invoice anytime from the Billing & Invoices page.`,
     })
   }
 
@@ -221,7 +221,7 @@ export async function recordPaymentFailure(input: {
     if (user) {
       await sendEmail({
         to: user.email,
-        subject: 'Trackzy payment unsuccessful',
+        subject: 'TrackzySoft payment unsuccessful',
         templateKey: 'payment_failure',
         text: `Hi ${user.name},\n\nYour recent payment attempt did not go through (${cleanReason}).\n\nNo changes were made to your plan. You can retry anytime from the Upgrade page.`,
       })

@@ -136,7 +136,7 @@ async function maybeSendExpiryReminder(
       })
       await sendEmail({
         to: user.email,
-        subject: `Reminder: Your Trackzy ${planName} expires in 1 day`,
+        subject: `Reminder: Your TrackzySoft ${planName} expires in 1 day`,
         templateKey: 'trial_ending',
         text: `Hi ${user.name},\n\nYour ${planName} plan expires in ${daysRemaining} day(s). Visit Upgrade Plan to renew.`,
       })
@@ -151,7 +151,7 @@ async function maybeSendExpiryReminder(
       })
       await sendEmail({
         to: user.email,
-        subject: `Reminder: Your Trackzy ${planName} expires in ${daysRemaining} days`,
+        subject: `Reminder: Your TrackzySoft ${planName} expires in ${daysRemaining} days`,
         templateKey: 'trial_ending',
         text: `Hi ${user.name},\n\nYour ${planName} plan expires in ${daysRemaining} days. Visit Upgrade Plan to continue smoothly.`,
       })

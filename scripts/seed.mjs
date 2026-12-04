@@ -74,7 +74,7 @@ try {
       )
     }
   }
-  console.log('Trackzy development seed is ready.')
+  console.log('TrackzySoft development seed is ready.')
   console.log('Demo sign-in: superadmin@visittrack.com / Admin@123')
   console.log('Demo sign-in: rahul.sharma@visittrack.com / Rep@123')
 } finally {

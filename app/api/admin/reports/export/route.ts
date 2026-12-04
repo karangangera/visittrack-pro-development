@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     status: 200,
     headers: {
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="trackzy-admin-report-${report.from}-to-${report.to}.xlsx"`,
+      'Content-Disposition': `attachment; filename="trackzysoft-admin-report-${report.from}-to-${report.to}.xlsx"`,
       'Cache-Control': 'no-store',
     },
   })

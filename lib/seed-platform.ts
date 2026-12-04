@@ -116,20 +116,20 @@ const SEED_MATRIX: Record<string, Record<string, MatrixCell>> = {
 }
 
 const SEED_TEMPLATES = [
-  { key: 'welcome', name: 'Welcome Email', subject: 'Welcome to Trackzy', bodyText: 'Hi {{name}},\n\nWelcome to Trackzy! Your free trial is ready.' },
-  { key: 'password_reset', name: 'Password Reset', subject: 'Reset your Trackzy password', bodyText: 'Hi {{name}},\n\nUse this link to reset your password: {{resetUrl}}' },
-  { key: 'password_changed', name: 'Password Changed', subject: 'Your Trackzy password was changed', bodyText: 'Hi {{name}},\n\nYour password was changed successfully.' },
-  { key: 'trial_ending', name: 'Trial / Plan Ending Soon', subject: 'Your Trackzy plan expires in {{days}} day(s)', bodyText: 'Hi {{name}},\n\nYour plan expires in {{days}} day(s). Upgrade to keep uninterrupted access.' },
+  { key: 'welcome', name: 'Welcome Email', subject: 'Welcome to TrackzySoft', bodyText: 'Hi {{name}},\n\nWelcome to TrackzySoft! Your free trial is ready.' },
+  { key: 'password_reset', name: 'Password Reset', subject: 'Reset your TrackzySoft password', bodyText: 'Hi {{name}},\n\nUse this link to reset your password: {{resetUrl}}' },
+  { key: 'password_changed', name: 'Password Changed', subject: 'Your TrackzySoft password was changed', bodyText: 'Hi {{name}},\n\nYour password was changed successfully.' },
+  { key: 'trial_ending', name: 'Trial / Plan Ending Soon', subject: 'Your TrackzySoft plan expires in {{days}} day(s)', bodyText: 'Hi {{name}},\n\nYour plan expires in {{days}} day(s). Upgrade to keep uninterrupted access.' },
   { key: 'payment_success', name: 'Payment Success', subject: 'Payment confirmed — {{planName}}', bodyText: 'Hi {{name}},\n\nThank you! Payment of Rs {{amount}} for {{planName}} is confirmed. Invoice: {{invoiceNumber}}.' },
-  { key: 'payment_failure', name: 'Payment Failure', subject: 'Payment failed — Trackzy', bodyText: 'Hi {{name}},\n\nYour payment attempt could not be completed. Please retry from Billing.' },
-  { key: 'invoice', name: 'Invoice Ready', subject: 'Invoice {{invoiceNumber}} from Trackzy', bodyText: 'Hi {{name}},\n\nYour invoice {{invoiceNumber}} for Rs {{amount}} is ready to download.' },
+  { key: 'payment_failure', name: 'Payment Failure', subject: 'Payment failed — TrackzySoft', bodyText: 'Hi {{name}},\n\nYour payment attempt could not be completed. Please retry from Billing.' },
+  { key: 'invoice', name: 'Invoice Ready', subject: 'Invoice {{invoiceNumber}} from TrackzySoft', bodyText: 'Hi {{name}},\n\nYour invoice {{invoiceNumber}} for Rs {{amount}} is ready to download.' },
 ]
 
 const SEED_SETTINGS: Record<string, string> = {
   default_trial_days: '60',
   max_upload_mb: '10',
   maintenance_mode: 'false',
-  app_name: 'Trackzy',
+  app_name: 'TrackzySoft',
   support_email: 'support@trackzy.local',
 }
 

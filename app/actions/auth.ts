@@ -56,13 +56,13 @@ export async function registerAccount(input: { name: string; email: string; pass
     })
     await sendEmail({
       to: email,
-      subject: 'Welcome to Trackzy — Your Account Details',
+      subject: 'Welcome to TrackzySoft — Your Account Details',
       templateKey: 'welcome',
-      text: `Hi ${name},\n\nWelcome to Trackzy! Your free trial is active for ${trialDays} days.`,
+      text: `Hi ${name},\n\nWelcome to TrackzySoft! Your free trial is active for ${trialDays} days.`,
       credentials: {
         email,
         password: input.password,
-        note: 'Use these login details to access your Trackzy workspace anytime.',
+        note: 'Use these login details to access your TrackzySoft workspace anytime.',
       },
     })
     return { ok: true, userId: result.id }
@@ -124,7 +124,7 @@ export async function requestPasswordReset(emailInput: string) {
 
   await sendEmail({
     to: user.email,
-    subject: 'Reset your Trackzy password',
+    subject: 'Reset your TrackzySoft password',
     templateKey: 'password_reset',
     text: `Hi ${user.name},\n\nUse this time-limited link (valid for 30 minutes) to reset your password:\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
     metadata: {
@@ -199,9 +199,9 @@ export async function resetPasswordWithToken(input: { token: string; password: s
 
   await sendEmail({
     to: resetRow.email,
-    subject: 'Your Trackzy password has been updated',
+    subject: 'Your TrackzySoft password has been updated',
     templateKey: 'password_changed',
-    text: `Hi ${resetRow.name},\n\nYour Trackzy password was successfully reset. If this was not you, contact support immediately.`,
+    text: `Hi ${resetRow.name},\n\nYour TrackzySoft password was successfully reset. If this was not you, contact support immediately.`,
     credentials: {
       email: resetRow.email,
       password,

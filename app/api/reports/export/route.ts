@@ -119,7 +119,7 @@ export async function GET(request: NextRequest) {
     },
   ], customBranding)
 
-  const filename = `trackzy-report-${report.from}-to-${report.to}.xlsx`
+  const filename = `trackzysoft-report-${report.from}-to-${report.to}.xlsx`
   return new NextResponse(new Uint8Array(buffer), {
     status: 200,
     headers: {

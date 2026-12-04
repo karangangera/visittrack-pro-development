@@ -7,7 +7,7 @@ export function TrackzyLogo({
   height = 34,
   responsive = false,
   className = '',
-  alt = 'Trackzy Logo',
+  alt = 'TrackzySoft Logo',
 }: {
   variant?: TrackzyLogoVariant
   height?: number
@@ -19,7 +19,7 @@ export function TrackzyLogo({
     return (
       <span className={`trackzy-logo ${className}`}>
         <img
-          src="/assets/brand/wordmark-dark.svg"
+          src="/assets/brand/wordmark-dark-v2.svg"
           alt={alt}
           width={Math.round(height * 4)}
           height={height}
@@ -88,7 +88,7 @@ export function TrackzyLogo({
     <span className={`trackzy-logo ${responsive ? 'trackzy-logo-responsive' : ''} ${className}`}>
       <span className="trackzy-desktop-mark">
         <img
-          src="/assets/brand/wordmark.svg"
+          src="/assets/brand/wordmark-v2.svg"
           alt={alt}
           width={Math.round(height * 4)}
           height={height}
@@ -96,7 +96,7 @@ export function TrackzyLogo({
           style={{ height: `${height}px`, width: 'auto' }}
         />
         <img
-          src="/assets/brand/wordmark-dark.svg"
+          src="/assets/brand/wordmark-dark-v2.svg"
           alt={alt}
           width={Math.round(height * 4)}
           height={height}

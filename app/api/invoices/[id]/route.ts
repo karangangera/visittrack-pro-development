@@ -34,7 +34,7 @@ export async function GET(
   const pdfBuffer = await generateInvoicePdfBuffer({
     invoiceNumber: payment.invoiceNumber || `INV-${payment.id.slice(0, 8).toUpperCase()}`,
     issuedAt: payment.paidAt ?? payment.createdAt,
-    customerName: customer?.name ?? 'Trackzy User',
+    customerName: customer?.name ?? 'TrackzySoft User',
     customerEmail: customer?.email ?? '',
     customerCompany: customer?.companyName,
     customerAddress: [customer?.addressLine1, customer?.city, customer?.state, customer?.country].filter(Boolean).join(', '),

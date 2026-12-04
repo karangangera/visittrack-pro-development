@@ -233,9 +233,9 @@ export async function inviteTeamMember(input: {
 
   await sendEmail({
     to: email,
-    subject: `${actor.name} added you to their Trackzy team`,
+    subject: `${actor.name} added you to their TrackzySoft team`,
     templateKey: 'welcome',
-    text: `Hi ${name},\n\n${actor.name} added you to their Trackzy team (${resolvedRole.replace('_', ' ')}).${existingUser ? `\nSign in at Trackzy with your existing password and email: ${email}` : ''}`,
+    text: `Hi ${name},\n\n${actor.name} added you to their TrackzySoft team (${resolvedRole.replace('_', ' ')}).${existingUser ? `\nSign in at TrackzySoft with your existing password and email: ${email}` : ''}`,
     credentials: existingUser
       ? undefined
       : {

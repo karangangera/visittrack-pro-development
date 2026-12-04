@@ -9,12 +9,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   alternates: { canonical: '/' },
   title: {
-    default: 'Trackzy | Field Operations & Visit Management',
-    template: '%s | Trackzy',
+    default: 'TrackzySoft | Field Operations & Visit Management',
+    template: '%s | TrackzySoft',
   },
-  applicationName: 'Trackzy',
+  applicationName: 'TrackzySoft',
   keywords: [
-    'Trackzy',
+    'TrackzySoft',
     'field operations software',
     'visit tracking app',
     'field visit management',
@@ -22,11 +22,11 @@ export const metadata: Metadata = {
     'bank statement to Excel converter',
     'PDF to Excel converter',
   ],
-  authors: [{ name: 'Trackzy' }],
-  creator: 'Trackzy',
+  authors: [{ name: 'TrackzySoft' }],
+  creator: 'TrackzySoft',
   robots: { index: true, follow: true },
   description:
-    'Trackzy is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+    'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
@@ -42,17 +42,17 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: 'website',
-    siteName: 'Trackzy',
-    title: 'Trackzy | Field Operations & Visit Management',
+    siteName: 'TrackzySoft',
+    title: 'TrackzySoft | Field Operations & Visit Management',
     description:
-      'Trackzy is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
-    images: [{ url: '/assets/brand/badge.png', width: 512, height: 512, alt: 'Trackzy Logo' }],
+      'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+    images: [{ url: '/assets/brand/badge.png', width: 512, height: 512, alt: 'TrackzySoft Logo' }],
   },
   twitter: {
     card: 'summary',
-    title: 'Trackzy | Field Operations & Visit Management',
+    title: 'TrackzySoft | Field Operations & Visit Management',
     description:
-      'Trackzy is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+      'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
     images: ['/assets/brand/badge.png'],
   },
 }

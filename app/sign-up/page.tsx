@@ -10,7 +10,7 @@ export default async function SignUpPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <Link href="/" className="auth-brand" aria-label="Trackzy">
+        <Link href="/" className="auth-brand" aria-label="TrackzySoft">
           <TrackzyLogo variant="wordmark" height={36} />
         </Link>
         <span className="auth-eyebrow">YOUR FIELD DAY, UNDER CONTROL</span>
@@ -23,7 +23,7 @@ export default async function SignUpPage() {
         <div className="auth-identity-row">
           <TrackzyLogo variant="badge" height={34} />
           <div>
-            <strong>Trackzy Field Suite</strong>
+            <strong>TrackzySoft Field Suite</strong>
             <span>Free to start · no payment details required</span>
           </div>
         </div>
