@@ -262,7 +262,7 @@ export function GlobalUiProvider({ children }: { children: React.ReactNode }) {
               <TrackzyLogo variant="symbol" height={28} />
               <span className="global-loader-ring" aria-hidden="true" />
             </div>
-            <strong>Trackzy</strong>
+            <strong>TrackzySoft</strong>
             <span>Loading workspace…</span>
           </div>
         </div>

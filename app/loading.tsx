@@ -9,7 +9,7 @@ export default function Loading() {
           <TrackzyLogo variant="symbol" height={28} />
           <span className="global-loader-ring" aria-hidden="true" />
         </div>
-        <strong>Trackzy</strong>
+        <strong>TrackzySoft</strong>
         <span>Preparing your view…</span>
       </div>
     </div>

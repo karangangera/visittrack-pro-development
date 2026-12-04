@@ -25,7 +25,7 @@ export async function generateInvoicePdfBuffer(input: InvoicePdfInput): Promise<
     doc.on('error', reject)
 
     // Header
-    doc.fillColor('#0B514B').fontSize(22).font('Helvetica-Bold').text('Trackzy', 50, 50)
+    doc.fillColor('#0B514B').fontSize(22).font('Helvetica-Bold').text('TrackzySoft', 50, 50)
     doc.fillColor('#5F6F6B').fontSize(10).font('Helvetica').text('Field Operations & Visit Management Platform', 50, 76)
 
     doc.fillColor('#10302C').fontSize(18).font('Helvetica-Bold').text('TAX INVOICE', 400, 50, { align: 'right' })
@@ -84,7 +84,7 @@ export async function generateInvoicePdfBuffer(input: InvoicePdfInput): Promise<
       .text(`Rs ${input.finalAmountInr.toFixed(2)}`, 420, summaryY, { width: 115, align: 'right' })
 
     doc.fillColor('#7E8B86').fontSize(9).font('Helvetica')
-      .text('Thank you for using Trackzy. This is a computer-generated invoice.', 50, 740, { align: 'center' })
+      .text('Thank you for using TrackzySoft. This is a computer-generated invoice.', 50, 740, { align: 'center' })
 
     doc.end()
   })

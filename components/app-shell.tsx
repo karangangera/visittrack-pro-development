@@ -308,7 +308,7 @@ export default function AppShell({
   return (
     <main className="app-shell">
       <header className="topbar">
-        <Link href="/" className="brand" aria-label="Trackzy Home">
+        <Link href="/" className="brand" aria-label="TrackzySoft Home">
           <TrackzyLogo variant="wordmark" height={31} responsive />
         </Link>
         <div className="top-actions">
@@ -572,7 +572,7 @@ export default function AppShell({
             </div>
           )}
           <div className="mobile-heading">
-            <span>{isDashboard && dateLabel ? `Trackzy · ${dateLabel}` : title}</span>
+            <span>{isDashboard && dateLabel ? `TrackzySoft · ${dateLabel}` : title}</span>
             <span className="online-status">
               <i /> Online
             </span>
@@ -660,6 +660,15 @@ export default function AppShell({
                   {icon('admin_panel_settings')} Admin portal
                 </Link>
               )}
+              <Link href="/profile" className={pathname === '/profile' ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
+                {icon('person')} Profile
+              </Link>
+              <Link href="/profile?tab=password#change-password" onClick={() => setMobileMoreOpen(false)}>
+                {icon('key')} Change Password
+              </Link>
+              <button type="button" className="logout-action" disabled={loggingOut} onClick={handleLogout}>
+                {icon('logout')} {loggingOut ? 'Logging out…' : 'Logout'}
+              </button>
             </div>
           </div>
         </div>

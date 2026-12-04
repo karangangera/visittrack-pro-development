@@ -18,7 +18,7 @@ export default function AdminSettingsView({
   envStatus: { smtpConfigured: boolean; razorpayConfigured: boolean; ocrMode: string }
 }) {
   const router = useRouter()
-  const [appName, setAppName] = useState(initialSettings.app_name || 'Trackzy')
+  const [appName, setAppName] = useState(initialSettings.app_name || 'TrackzySoft')
   const [supportEmail, setSupportEmail] = useState(initialSettings.support_email || '')
   const [defaultTrialDays, setDefaultTrialDays] = useState(initialSettings.default_trial_days || '60')
   const [maxUploadMb, setMaxUploadMb] = useState(initialSettings.max_upload_mb || '10')

@@ -86,7 +86,7 @@ export function renderTrackzyEmailHtml({
             </table>
             ${credentials.note ? `<p style="margin:10px 0 0;font-size:12px;color:#5F6F6B;line-height:1.5;">${escapeHtml(credentials.note)}</p>` : ''}
             <p style="margin:14px 0 0;">
-              <a href="${signInUrl}" style="display:inline-block;background-color:#0B4F4A;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:8px;">Sign In to Trackzy</a>
+              <a href="${signInUrl}" style="display:inline-block;background-color:#0B4F4A;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;padding:9px 16px;border-radius:8px;">Sign In to TrackzySoft</a>
             </p>
           </td>
         </tr>
@@ -113,7 +113,7 @@ export function renderTrackzyEmailHtml({
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
                         <td style="width:36px;height:36px;background-color:#0B514B;border-radius:10px;text-align:center;vertical-align:middle;border:1px solid #1E6B64;">
-                          <img src="cid:${LOGO_CID}" alt="Trackzy" width="32" height="32" style="display:block;margin:2px auto;width:32px;height:32px;border-radius:8px;border:0;outline:none;" />
+                          <img src="cid:${LOGO_CID}" alt="TrackzySoft" width="32" height="32" style="display:block;margin:2px auto;width:32px;height:32px;border-radius:8px;border:0;outline:none;" />
                         </td>
                         <td style="padding-left:12px;vertical-align:middle;">
                           <span style="font-size:21px;font-weight:800;letter-spacing:-0.6px;color:#FFFFFF;">Track</span><span style="font-size:21px;font-weight:800;letter-spacing:-0.6px;color:#73BFAF;">zy</span>
@@ -138,10 +138,10 @@ export function renderTrackzyEmailHtml({
           <tr>
             <td style="background-color:#FAF8F3;border-top:1px solid #EDE6D8;padding:18px 28px;">
               <p style="margin:0 0 6px;font-size:12px;color:#52645F;">
-                Need help or have questions? <a href="${supportUrl}" style="color:#0B514B;font-weight:700;text-decoration:underline;">Visit Trackzy Support</a>.
+                Need help or have questions? <a href="${supportUrl}" style="color:#0B514B;font-weight:700;text-decoration:underline;">Visit TrackzySoft Support</a>.
               </p>
               <p style="margin:0;font-size:11px;color:#85918B;">
-                Trackzy · Field Operations &amp; Visit Management Platform
+                TrackzySoft · Field Operations &amp; Visit Management Platform
               </p>
             </td>
           </tr>
@@ -159,7 +159,7 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
   const secure = process.env.SMTP_SECURE === 'true' || port === 465
   const user = process.env.SMTP_USER?.trim()
   const pass = process.env.SMTP_PASS?.trim()
-  const from = process.env.SMTP_FROM?.trim() || (user ? `Trackzy <${user}>` : 'Trackzy <no-reply@trackzy.local>')
+  const from = process.env.SMTP_FROM?.trim() || (user ? `TrackzySoft <${user}>` : 'TrackzySoft <no-reply@trackzysoft.local>')
   const replyTo = process.env.SMTP_REPLY_TO?.trim() || undefined
 
   const fullText = input.credentials

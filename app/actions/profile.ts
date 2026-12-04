@@ -143,9 +143,9 @@ export async function changePassword(input: {
 
   await sendEmail({
     to: user.email,
-    subject: 'Your Trackzy password was updated',
+    subject: 'Your TrackzySoft password was updated',
     templateKey: 'password_changed',
-    text: `Hi ${user.name},\n\nYour Trackzy account password was updated just now. If you did not make this change, contact support immediately.`,
+    text: `Hi ${user.name},\n\nYour TrackzySoft account password was updated just now. If you did not make this change, contact support immediately.`,
     credentials: {
       email: user.email,
       password: newPassword,
@@ -192,9 +192,9 @@ export async function deleteOwnAccount(input: { confirmationText: string; passwo
 
   await sendEmail({
     to: user.email,
-    subject: 'Your Trackzy account has been deleted',
+    subject: 'Your TrackzySoft account has been deleted',
     templateKey: 'account_deleted',
-    text: `Hi ${user.name},\n\nYour Trackzy account has been deactivated as requested. Your email remains reserved.`,
+    text: `Hi ${user.name},\n\nYour TrackzySoft account has been deactivated as requested. Your email remains reserved.`,
   })
 
   return { ok: true }

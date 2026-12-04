@@ -29,6 +29,7 @@ const ADMIN_NAV = [
   { href: '/admin/reports', label: 'Platform Reports', icon: 'bar_chart', perm: 'reports.view' },
   { href: '/admin/communications', label: 'Announcements & Mail', icon: 'campaign', perm: 'announcements.manage' },
   { href: '/admin/support', label: 'Support Inbox', icon: 'support_agent', perm: 'support.manage' },
+  { href: '/admin/inbox', label: 'Mail Inbox', icon: 'mail', perm: 'support.manage' },
   { href: '/admin/audit', label: 'Audit & System Health', icon: 'monitor_heart', perm: 'audit.view' },
   { href: '/admin/sub-admins', label: 'Sub-Admins', icon: 'admin_panel_settings', perm: 'subadmins.manage' },
   { href: '/admin/settings', label: 'Settings', icon: 'settings', perm: 'settings.manage' },
@@ -141,7 +142,7 @@ export default function AdminShell({
   return (
     <main className="app-shell">
       <header className="topbar">
-        <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="Trackzy Admin Console">
+        <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="TrackzySoft Admin Console">
           <TrackzyLogo variant="wordmark" height={31} responsive />
           <span className="pro-badge">ADMIN</span>
         </Link>

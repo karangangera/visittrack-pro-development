@@ -45,7 +45,7 @@ export async function buildWorkbookBuffer(
   branding?: ExcelBranding,
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = branding?.companyName || 'Trackzy'
+  workbook.creator = branding?.companyName || 'TrackzySoft'
   workbook.created = new Date()
 
   const usedNames = new Set<string>()

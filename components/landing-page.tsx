@@ -70,7 +70,7 @@ export default function LandingPage({
     <div className="landing-shell">
       <header className="landing-header">
         <div className="landing-header-inner">
-          <Link href="/" className="brand" aria-label="Trackzy Home">
+          <Link href="/" className="brand" aria-label="TrackzySoft Home">
             <TrackzyLogo variant="wordmark" height={32} />
           </Link>
           <nav className="landing-nav" aria-label="Landing sections">
@@ -79,11 +79,8 @@ export default function LandingPage({
             <a href="#pricing">Plans</a>
           </nav>
           <div className="landing-header-actions">
-            <Link href="/sign-in" className="landing-signin-link">
-              Sign in
-            </Link>
-            <Link href="/sign-up" className="primary-button landing-cta-btn">
-              {icon('login')} Login / Register
+            <Link href="/sign-in" className="primary-button landing-cta-btn">
+              {icon('login')} Sign in / Sign up
             </Link>
           </div>
         </div>
@@ -95,14 +92,11 @@ export default function LandingPage({
             <span className="landing-badge">{icon('verified')} FIELD OPERATIONS &amp; EXCEL AUTOMATION PLATFORM</span>
             <h1>Account for every client visit, field hour, and document workflow.</h1>
             <p className="landing-hero-sub">
-              Trackzy unifies live punch-in/out timers, proof-of-visit photo capture, territory reports, follow-up reminders, and an accurate multi-table PDF &amp; OCR Excel converter in one fast workspace.
+              TrackzySoft unifies live punch-in/out timers, proof-of-visit photo capture, territory reports, follow-up reminders, and an accurate multi-table PDF &amp; OCR Excel converter in one fast workspace.
             </p>
             <div className="landing-hero-ctas">
               <Link href="/sign-up" className="primary-button landing-hero-primary">
                 {icon('rocket_launch')} Start 60-Day Free Trial
-              </Link>
-              <Link href="/sign-in" className="map-button landing-hero-secondary">
-                {icon('arrow_forward')} Member Sign In
               </Link>
             </div>
             <div className="landing-trust-row">
@@ -168,7 +162,7 @@ export default function LandingPage({
             <span className="eyebrow" style={{ color: '#F5B83D' }}>UNIVERSAL DOCUMENT CONVERTER</span>
             <h2>PDF, Bank Statements &amp; Images to Structured Excel</h2>
             <p>
-              Upload bank statements, invoices, receipts, CSVs, DOCX, or photos in JPG, PNG, WEBP, BMP, TIFF, or AVIF. Trackzy preserves sparse Debit/Credit columns, splits multi-table pages cleanly into separate worksheets, and discards source files immediately after download.
+              Upload bank statements, invoices, receipts, CSVs, DOCX, or photos in JPG, PNG, WEBP, BMP, TIFF, or AVIF. TrackzySoft preserves sparse Debit/Credit columns, splits multi-table pages cleanly into separate worksheets, and discards source files immediately after download.
             </p>
             <div className="landing-format-pills">
               <span>PDF (Multi-page)</span>

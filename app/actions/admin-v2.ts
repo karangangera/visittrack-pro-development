@@ -584,7 +584,7 @@ export async function adminSendPaymentReminder(paymentId: string) {
   if (!pay) throw new Error('Payment not found.')
   await sendEmail({
     to: pay.email,
-    subject: 'Complete your Trackzy upgrade payment',
+    subject: 'Complete your TrackzySoft upgrade payment',
     templateKey: 'payment_failure',
     text: `Hi ${pay.name},\n\nWe noticed your recent payment of Rs ${pay.finalAmountInr} did not complete. Please visit the Upgrade Plan page to retry.`,
   })
@@ -647,7 +647,7 @@ export async function adminBroadcastAnnouncement(input: {
         targetUsers.slice(0, 100).map((u) =>
           sendEmail({
             to: u.email,
-            subject: `[Trackzy] ${title}`,
+            subject: `[TrackzySoft] ${title}`,
             templateKey: 'announcement',
             text: `Hi ${u.name},\n\n${body}`,
           }),
@@ -778,13 +778,13 @@ export async function adminCreateSubAdmin(input: {
 
   await sendEmail({
     to: email,
-    subject: 'Welcome to Trackzy Admin Portal',
+    subject: 'Welcome to TrackzySoft Admin Portal',
     templateKey: 'welcome',
-    text: `Hi ${name},\n\nYou have been added as a Sub-Admin on Trackzy.`,
+    text: `Hi ${name},\n\nYou have been added as a Sub-Admin on TrackzySoft.`,
     credentials: {
       email,
       password: input.password,
-      note: 'Use these login details to sign in to Trackzy.',
+      note: 'Use these login details to sign in to TrackzySoft.',
     },
   })
 

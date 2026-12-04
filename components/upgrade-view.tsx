@@ -126,7 +126,7 @@ export default function UpgradeView({
         key: orderData.keyId,
         amount: orderData.amountPaise,
         currency: orderData.currency,
-        name: 'Trackzy',
+        name: 'TrackzySoft',
         description: `${plan.name} (${billingCycle})`,
         order_id: orderData.orderId,
         prefill: orderData.prefill,

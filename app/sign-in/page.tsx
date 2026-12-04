@@ -18,7 +18,7 @@ export default async function SignInPage({
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <Link href="/" className="auth-brand" aria-label="Trackzy">
+        <Link href="/" className="auth-brand" aria-label="TrackzySoft">
           <TrackzyLogo variant="wordmark" height={36} />
         </Link>
         <span className="auth-eyebrow">FIELD OPERATIONS, SIMPLIFIED</span>
@@ -34,12 +34,12 @@ export default async function SignInPage({
         )}
         <AuthForm mode="sign-in" />
         <p className="auth-switch">
-          New to Trackzy? <Link href="/sign-up">Create a free account</Link>
+          New to TrackzySoft? <Link href="/sign-up">Create a free account</Link>
         </p>
         <div className="auth-identity-row">
           <TrackzyLogo variant="badge" height={34} />
           <div>
-            <strong>Trackzy Field Suite</strong>
+            <strong>TrackzySoft Field Suite</strong>
             <span>Secure, private workspace · 60-day free trial</span>
           </div>
         </div>

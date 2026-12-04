@@ -1,17 +1,27 @@
 import type { MetadataRoute } from 'next'
+import { getSiteUrl } from '@/lib/site-url'
 
-const SITE_URL = 'https://v0-trackzy.vercel.app'
+const PRIVATE_PATHS = [
+  '/api/',
+  '/admin',
+  '/billing',
+  '/companies',
+  '/convert',
+  '/performance',
+  '/profile',
+  '/reports',
+  '/settings',
+  '/support',
+  '/team',
+  '/upgrade',
+  '/usage',
+]
 
 export default function robots(): MetadataRoute.Robots {
+  const siteUrl = getSiteUrl()
   return {
-    rules: [
-      {
-        userAgent: '*',
-        allow: '/',
-        disallow: ['/admin/', '/api/'],
-      },
-    ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
+    rules: { userAgent: '*', allow: '/', disallow: PRIVATE_PATHS },
+    sitemap: `${siteUrl}/sitemap.xml`,
+    host: siteUrl,
   }
 }
