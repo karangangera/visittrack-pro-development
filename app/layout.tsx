@@ -44,11 +44,12 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
+      { url: '/assets/brand/badge.png', type: 'image/png', sizes: '512x512' },
       { url: '/favicon.svg', type: 'image/svg+xml', sizes: 'any' },
       { url: '/favicon.ico', sizes: 'any' },
     ],
-    shortcut: ['/favicon.ico'],
-    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    shortcut: ['/assets/brand/badge.png'],
+    apple: [{ url: '/assets/brand/badge.png', sizes: '512x512', type: 'image/png' }],
   },
   openGraph: {
     type: 'website',
