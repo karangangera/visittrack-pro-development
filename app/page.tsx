@@ -8,10 +8,22 @@ import { db } from '@/lib/db'
 import { features, planFeatures, plans } from '@/lib/db/schema'
 import { getSettingString } from '@/lib/plans'
 import { getDashboardData } from '@/lib/queries'
+import { getSiteUrl, SITE_NAME } from '@/lib/site-url'
 import { getWorkspaceActor, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
+
+const landingStructuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: SITE_NAME,
+  applicationCategory: 'BusinessApplication',
+  operatingSystem: 'Web',
+  description:
+    'Field operations and visit management platform for tracking company visits, punch-in and punch-out hours, follow-ups, reports, and converting bank statements and invoices to Excel.',
+  url: getSiteUrl(),
+}
 
 export default async function HomePage() {
   const session = await auth()
@@ -44,7 +56,15 @@ export default async function HomePage() {
         }
       }),
     }))
-    return <LandingPage plans={planCards} supportEmail={supportEmail || undefined} />
+    return (
+      <>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(landingStructuredData).replace(/</g, '\\u003c') }}
+        />
+        <LandingPage plans={planCards} supportEmail={supportEmail || undefined} />
+      </>
+    )
   }
 
   if (session.user.role === 'SUPER_ADMIN' || session.user.role === 'SUB_ADMIN') {

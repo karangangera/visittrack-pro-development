@@ -1,15 +1,30 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { GlobalUiProvider } from '@/components/ui-feedback'
+import { getSiteUrl } from '@/lib/site-url'
+import 'material-symbols/outlined.css'
 import './globals.css'
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || 'http://localhost:3000'),
+  metadataBase: new URL(getSiteUrl()),
+  alternates: { canonical: '/' },
   title: {
     default: 'Trackzy | Field Operations & Visit Management',
     template: '%s | Trackzy',
   },
   applicationName: 'Trackzy',
+  keywords: [
+    'Trackzy',
+    'field operations software',
+    'visit tracking app',
+    'field visit management',
+    'punch in punch out tracker',
+    'bank statement to Excel converter',
+    'PDF to Excel converter',
+  ],
+  authors: [{ name: 'Trackzy' }],
+  creator: 'Trackzy',
+  robots: { index: true, follow: true },
   description:
     'Trackzy is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
   manifest: '/manifest.webmanifest',
@@ -58,7 +73,6 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=DM+Mono:wght@400;500&amp;display=swap" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..24,400..600,0..1,0&amp;display=swap" />
       </head>
       <body className="antialiased">
         <GlobalUiProvider>{children}</GlobalUiProvider>
