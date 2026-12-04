@@ -7,6 +7,7 @@ import { headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { passwordResets, plans, subscriptions, users } from '@/lib/db/schema'
 import { sendEmail } from '@/lib/email'
+import { getAppBaseUrl } from '@/lib/app-url'
 import { validateStrongPassword } from '@/lib/password'
 import { getSettingNumber } from '@/lib/plans'
 import { consumeRateLimit } from '@/lib/rate-limit'
@@ -119,7 +120,7 @@ export async function requestPasswordReset(emailInput: string) {
     requestIp: ip.slice(0, 64),
   })
 
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || 'http://localhost:3000'
+  const baseUrl = getAppBaseUrl(reqHeaders)
   const resetUrl = `${baseUrl}/reset-password?token=${rawToken}`
 
   await sendEmail({

@@ -3,12 +3,10 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
 import { registerAccount } from '@/app/actions/auth'
 import { PasswordInput } from '@/components/ui-feedback'
 
 export function AuthForm({ mode }: { mode: 'sign-in' | 'sign-up' }) {
-  const router = useRouter()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const isSignUp = mode === 'sign-up'
@@ -28,8 +26,7 @@ export function AuthForm({ mode }: { mode: 'sign-in' | 'sign-up' }) {
       }
       const result = await signIn('credentials', { email, password, redirect: false })
       if (result?.error) { setError(isSignUp ? 'Your account was created, but sign-in failed. Please sign in.' : 'Email or password is incorrect.'); setBusy(false); return }
-      router.replace('/')
-      router.refresh()
+      window.location.assign('/')
     } catch {
       setError(isSignUp ? 'Could not create your account. Please try again.' : 'Could not sign in. Please try again.')
       setBusy(false)

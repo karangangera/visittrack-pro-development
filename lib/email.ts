@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import nodemailer from 'nodemailer'
+import { getAppBaseUrl } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { emailLogs } from '@/lib/db/schema'
 
@@ -65,7 +66,7 @@ export function renderTrackzyEmailHtml({
   text: string
   credentials?: { email: string; password: string; note?: string }
 }): string {
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || 'http://localhost:3000').replace(/\/$/, '')
+  const appUrl = getAppBaseUrl()
   const supportUrl = `${appUrl}/support`
   const signInUrl = `${appUrl}/sign-in`
 

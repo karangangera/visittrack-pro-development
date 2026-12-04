@@ -2,25 +2,28 @@ import NextAuth from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
 import { compare } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
+import { isHostedEnvironment, sanitizeHostedAuthUrlEnv } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { loginHistory, users } from '@/lib/db/schema'
 import { ensurePlatformBootstrapped } from '@/lib/seed-platform'
 
+sanitizeHostedAuthUrlEnv()
+
 const isHttps = Boolean(
   process.env.AUTH_URL?.startsWith('https://') ||
   process.env.NEXT_PUBLIC_APP_URL?.startsWith('https://') ||
-  process.env.VERCEL === '1',
+  isHostedEnvironment(),
 )
 
 const cookieOptions = {
   httpOnly: true,
-  sameSite: (isHttps ? 'none' : 'lax') as 'none' | 'lax',
+  sameSite: 'lax' as const,
   path: '/',
   secure: isHttps,
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: process.env.AUTH_SECRET,
+  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   trustHost: true,
   useSecureCookies: isHttps,
   cookies: {
