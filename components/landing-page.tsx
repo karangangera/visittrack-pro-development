@@ -79,11 +79,8 @@ export default function LandingPage({
             <a href="#pricing">Plans</a>
           </nav>
           <div className="landing-header-actions">
-            <Link href="/sign-in" className="landing-signin-link">
-              Sign in
-            </Link>
-            <Link href="/sign-up" className="primary-button landing-cta-btn">
-              {icon('login')} Login / Register
+            <Link href="/sign-in" className="primary-button landing-cta-btn">
+              {icon('login')} Sign in / Sign up
             </Link>
           </div>
         </div>
@@ -100,9 +97,6 @@ export default function LandingPage({
             <div className="landing-hero-ctas">
               <Link href="/sign-up" className="primary-button landing-hero-primary">
                 {icon('rocket_launch')} Start 60-Day Free Trial
-              </Link>
-              <Link href="/sign-in" className="map-button landing-hero-secondary">
-                {icon('arrow_forward')} Member Sign In
               </Link>
             </div>
             <div className="landing-trust-row">

@@ -130,7 +130,7 @@ const SEED_SETTINGS: Record<string, string> = {
   max_upload_mb: '10',
   maintenance_mode: 'false',
   app_name: 'TrackzySoft',
-  support_email: 'support@trackzy.local',
+  support_email: 'support@trackzysoft.local',
 }
 
 let bootPromise: Promise<void> | null = null

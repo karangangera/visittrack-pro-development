@@ -159,7 +159,7 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
   const secure = process.env.SMTP_SECURE === 'true' || port === 465
   const user = process.env.SMTP_USER?.trim()
   const pass = process.env.SMTP_PASS?.trim()
-  const from = process.env.SMTP_FROM?.trim() || (user ? `TrackzySoft <${user}>` : 'TrackzySoft <no-reply@trackzy.local>')
+  const from = process.env.SMTP_FROM?.trim() || (user ? `TrackzySoft <${user}>` : 'TrackzySoft <no-reply@trackzysoft.local>')
   const replyTo = process.env.SMTP_REPLY_TO?.trim() || undefined
 
   const fullText = input.credentials
