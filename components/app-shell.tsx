@@ -660,6 +660,15 @@ export default function AppShell({
                   {icon('admin_panel_settings')} Admin portal
                 </Link>
               )}
+              <Link href="/profile" className={pathname === '/profile' ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
+                {icon('person')} Profile
+              </Link>
+              <Link href="/profile?tab=password#change-password" onClick={() => setMobileMoreOpen(false)}>
+                {icon('key')} Change Password
+              </Link>
+              <button type="button" className="logout-action" disabled={loggingOut} onClick={handleLogout}>
+                {icon('logout')} {loggingOut ? 'Logging out…' : 'Logout'}
+              </button>
             </div>
           </div>
         </div>
