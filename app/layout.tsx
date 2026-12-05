@@ -10,7 +10,6 @@ const SITE_DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
-  alternates: { canonical: '/' },
   title: {
     default: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     template: '%s | TrackzySoft',
@@ -80,7 +79,10 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${getSiteUrl()}/#website`,
     name: 'TrackzySoft',
+    alternateName: 'Trackzy',
+    publisher: { '@id': `${getSiteUrl()}/#organization` },
     url: getSiteUrl(),
     description: SITE_DESCRIPTION,
     inLanguage: 'en-IN',
@@ -88,6 +90,7 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': `${getSiteUrl()}/#organization`,
     name: 'TrackzySoft',
     url: getSiteUrl(),
     logo: new URL('/assets/brand/badge.png', getSiteUrl()).href,
@@ -95,6 +98,8 @@ const structuredData = [
   {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    '@id': `${getSiteUrl()}/#software`,
+    publisher: { '@id': `${getSiteUrl()}/#organization` },
     name: 'TrackzySoft',
     url: getSiteUrl(),
     description: SITE_DESCRIPTION,
