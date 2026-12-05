@@ -1,9 +1,12 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { auth, googleSignInEnabled } from '@/auth'
 import { AuthForm } from '@/components/auth-form'
 import { TrackzyLogo } from '@/components/trackzy-logo'
 import { AUTH_MESSAGES, authErrorForCode } from '@/lib/auth/messages'
+
+export const metadata: Metadata = { title: 'Sign in', alternates: { canonical: '/sign-in' }, robots: { index: false, follow: true } }
 
 export const dynamic = 'force-dynamic'
 
