@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import PublicHeader from '@/components/public-header'
 import { TrackzyLogo } from '@/components/trackzy-logo'
 import styles from './public-marketing.module.css'
 
@@ -17,19 +18,13 @@ export default function PublicMarketing({ kind }: { kind: 'about' | 'features' }
   const about = kind === 'about'
   return (
     <main className="landing-shell">
-      <header className="landing-header"><div className="landing-header-inner">
-        <Link href="/" className="brand" aria-label="TrackzySoft Home"><TrackzyLogo variant="wordmark" height={32} /></Link>
-        <nav className={styles.nav} aria-label="Main navigation">
-          <Link href="/">Home</Link><Link href="/about" aria-current={about ? 'page' : undefined}>About</Link><Link href="/features" aria-current={!about ? 'page' : undefined}>Features</Link>
-        </nav>
-        <Link href="/sign-in" className="primary-button">Sign in</Link>
-      </div></header>
+      <PublicHeader />
       <section className={styles.hero}>
         <div className={styles.heroInner}>
           <div><span className={styles.eyebrow}>{about ? 'ABOUT TRACKZYSOFT' : 'EXPLORE THE PLATFORM'}</span>
           <h1>{about ? 'Simplify field operations. Focus on your business.' : 'Everything your field team needs, in one workspace.'}</h1>
           <p>{about ? 'TrackzySoft brings field visits, client management, team reporting and document conversion together so businesses can spend less time on scattered records.' : 'From the first client visit to the final report, discover tools that help your team stay organized and work with clearer information.'}</p>
-          <div className={styles.actions}><Link href="/sign-up" className="primary-button">Get started</Link><Link href={about ? '/features' : '/about'} className={styles.secondary}>{about ? 'Explore features' : 'About us'}</Link></div></div>
+          <div className={styles.actions}><Link href="/sign-up" className="primary-button">Get started</Link><Link href={about ? '/features' : '/about'} className="map-button landing-hero-secondary">{about ? 'Explore features' : 'About us'}</Link></div></div>
           <div className={styles.preview}><span className={styles.eyebrow}>ONE CONNECTED WORKSPACE</span>{[['01','Capture','Visits, time and client notes'],['02','Organize','Companies, teams and follow-ups'],['03','Review','Reports and Excel documents']].map(([n,t,d])=><div className={styles.step} key={n}><span>{n}</span><div><strong>{t}</strong><p>{d}</p></div></div>)}</div>
         </div>
       </section>

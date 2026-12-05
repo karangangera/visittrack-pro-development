@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import PublicHeader from '@/components/public-header'
 
 export const metadata: Metadata = {
   title: "Document to Excel Converter",
@@ -11,8 +12,8 @@ export const metadata: Metadata = {
 export default function PublicPage() {
   return (
     <main className="landing-shell">
-      <header className="landing-header"><div className="landing-header-inner"><Link href="/" className="brand">TrackzySoft</Link><Link href="/sign-up" className="primary-button">Get started</Link></div></header>
-      <section style={{ maxWidth: 800, margin: '0 auto', padding: '64px 24px', lineHeight: 1.8 }}>
+      <PublicHeader />
+      <section className="landing-hero">
         <h1>Document to Excel Converter</h1>
         <p>Explore TrackzySoft document conversion tools for bank statements, invoices and supported documents.</p>
         <p>The conversion workspace supports extracting tables from supported PDF, image and document files into Excel workbooks. Review converted data for accuracy before using it in business or accounting workflows.</p>
