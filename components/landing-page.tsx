@@ -1,3 +1,4 @@
+import PublicFooter from '@/components/public-footer'
 import Link from 'next/link'
 import PublicPricing from '@/components/public-pricing'
 import PublicHeader from '@/components/public-header'
@@ -27,5 +28,5 @@ export default function LandingPage({plans,supportEmail}:{plans:LandingPlanCard[
  </div></section>
  <section className="landing-section home-links"><div className="landing-section-head"><span className="eyebrow">EXPLORE TRACKZYSOFT</span><h2>One platform. Two everyday workflows.</h2></div><div className="home-link-grid">{[['/visit-management','location_on','Field operations','Manage companies, visits, follow-ups and team activity.'],['/excel-converter','table_view','Document conversion','Convert supported business documents into Excel workbooks.']].map(([href,i,title,desc])=><Link className="landing-service-card home-link" href={href} key={href}><span className="landing-service-icon">{icon(i)}</span><h3>{title}</h3><p>{desc}</p><span className="home-link-more">Learn more {icon('arrow_forward')}</span></Link>)}</div></section>
  <PublicPricing plans={plans} />
- <footer className="landing-footer"><div className="landing-footer-inner"><TrackzyLogo variant="wordmark-dark" height={24}/><span>Field operations &amp; document intelligence.</span>{supportEmail&&<a href={`mailto:${supportEmail}`}>Contact support</a>}<Link href="/about">About</Link><Link href="/#pricing">Plans</Link></div></footer></div>
+ <PublicFooter supportEmail={supportEmail}/></div>
 }
