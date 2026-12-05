@@ -27,9 +27,15 @@ const cookieOptions = {
   secure: isHttps,
 }
 
+function sanitizeEnvSecret(value: string | undefined): string {
+  return (value || '').trim().replace(/^["']|["']$/g, '').trim()
+}
+
 function getGoogleCredentials() {
-  const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.AUTH_GOOGLE_ID || '').trim()
-  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET || '').trim()
+  const rawId = sanitizeEnvSecret(process.env.GOOGLE_CLIENT_ID || process.env.AUTH_GOOGLE_ID)
+  // Guard against accidental URL prefixes pasted into Vercel (Google OAuth client IDs never start with http(s)://)
+  const clientId = rawId.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+  const clientSecret = sanitizeEnvSecret(process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET)
   return { clientId, clientSecret, configured: Boolean(clientId && clientSecret) }
 }
 

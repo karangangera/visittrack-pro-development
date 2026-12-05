@@ -444,11 +444,11 @@ html.dark .notif-popover,html.dark .swal-toast,html.dark .mobile-more-sheet,html
 .auth-error { margin:0; }
 .auth-submit { display:flex; align-items:center; justify-content:center; gap:8px; min-height:42px; margin-top:3px; border:0; border-radius:8px; color:#fff; background:#0B4F4A; font-size:11px; font-weight:700; }
 .auth-submit:disabled { opacity:.6; }.auth-submit .material-symbols-outlined { font-size:16px; }
-.auth-stack { display:flex; flex-direction:column; gap:12px; }
-.auth-google-btn { display:flex; align-items:center; justify-content:center; gap:10px; min-height:42px; width:100%; border:1px solid #DED8CC; border-radius:8px; background:#fff; color:#10302C; font-size:11.5px; font-weight:700; cursor:pointer; transition:background .15s ease, border-color .15s ease; }
-.auth-google-btn:hover { background:#FAF8F3; border-color:#B2DDD7; }
+.auth-stack { display:flex; flex-direction:column; gap:14px; margin-bottom:16px; }
+.auth-google-btn { display:flex; align-items:center; justify-content:center; gap:10px; min-height:42px; width:100%; padding:0 14px; border:1px solid #DED8CC; border-radius:8px; background:#fff; color:#10302C; font-size:12px; font-weight:600; box-shadow:0 1px 2px #10302c0a; cursor:pointer; transition:background .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.auth-google-btn:hover { background:#FAF8F3; border-color:#B2DDD7; box-shadow:0 2px 6px #0b4f4a12; }
 .auth-google-btn:disabled { opacity:.6; cursor:not-allowed; }
-.auth-divider { display:flex; align-items:center; gap:10px; color:#85918B; font-size:10px; text-transform:uppercase; letter-spacing:.05em; }
+.auth-divider { display:flex; align-items:center; gap:10px; color:#85918B; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
 .auth-divider::before,.auth-divider::after { content:''; flex:1; height:1px; background:#EDE6D8; }
 .auth-switch { margin:18px 0 0; text-align:center; color:#73817B; font-size:10px; }.auth-switch a { color:#0B4F4A; font-weight:700; }
 .auth-footnote { border-top:1px solid #F1ECE3; padding-top:15px; margin-top:18px; display:flex; align-items:center; justify-content:center; gap:6px; color:#85918B; font-size:9px; }.auth-footnote .material-symbols-outlined { color:#638B77; font-size:15px; }

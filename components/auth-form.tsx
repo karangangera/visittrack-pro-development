@@ -110,12 +110,10 @@ export function AuthForm({ mode, googleEnabled }: { mode: 'sign-in' | 'sign-up';
   return (
     <>
       {googleEnabled && (
-        <div className="flex flex-col gap-4">
+        <div className="auth-stack">
           <GoogleSignInButton intent={isSignUp ? 'signup' : 'signin'} />
-          <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-hidden="true">
-            <span className="h-px flex-1 bg-border" />
-            or
-            <span className="h-px flex-1 bg-border" />
+          <div className="auth-divider" aria-hidden="true">
+            <span>or</span>
           </div>
         </div>
       )}

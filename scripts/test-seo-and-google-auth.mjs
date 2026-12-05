@@ -64,8 +64,8 @@ async function main() {
           // Simulate local .env containing a local AUTH_URL alongside live remote forwarded headers
           AUTH_URL: `http://${'localhost'}:3000`,
           NEXT_PUBLIC_APP_URL: `http://${'localhost'}:3000`,
-          GOOGLE_CLIENT_ID: 'dummy-google-client-id.apps.googleusercontent.com',
-          GOOGLE_CLIENT_SECRET: 'dummy-google-client-secret',
+          GOOGLE_CLIENT_ID: 'https://dummy-google-client-id.apps.googleusercontent.com/',
+          GOOGLE_CLIENT_SECRET: '"dummy-google-client-secret"',
           NODE_ENV: 'production',
         },
         stdio: 'pipe',
@@ -152,6 +152,7 @@ async function main() {
     assert.ok(oauthRes.status === 302 || oauthRes.status === 303, `Expected 302/303 redirect from Google signin, got ${oauthRes.status}`)
     const oauthLocation = oauthRes.headers.get('location') || ''
     assert.ok(oauthLocation.startsWith('https://accounts.google.com/o/oauth2/v2/auth'), `Expected Google OAuth URL, got ${oauthLocation}`)
+    assert.ok(oauthLocation.includes('client_id=dummy-google-client-id.apps.googleusercontent.com&'), `Expected sanitized client_id without https://, got ${oauthLocation}`)
     assert.ok(oauthLocation.includes('redirect_uri=https%3A%2F%2Ftrackzysoft.vercel.app%2Fapi%2Fauth%2Fcallback%2Fgoogle'), `Expected production callback in Google redirect, got ${oauthLocation}`)
     assert.ok(!oauthLocation.toLowerCase().includes('localhost'), `OAuth redirect must NEVER contain localhost: ${oauthLocation}`)
     console.log('PASS [6] POST /api/auth/signin/google -> 302 accounts.google.com with production redirect_uri (no localhost!)')
