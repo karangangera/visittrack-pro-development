@@ -62,14 +62,14 @@ export default async function HomePage() {
     }))
     const offers = planCards.flatMap((plan) => {
       if (plan.monthlyPriceInr === 0) {
-        return [{ '@type': 'Offer', name: `${plan.name} – ${plan.trialDays}-day free trial`, price: 0, priceCurrency: 'INR', url: `${getSiteUrl()}/#pricing` }]
+        return [{ '@type': 'Offer', name: `${plan.name} – ${plan.trialDays}-day free trial`, price: 0, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` }]
       }
       const monthlyPrice = plan.monthlyDiscountInr > 0
         ? Math.max(1, plan.monthlyPriceInr - plan.monthlyDiscountInr)
         : plan.monthlyPriceInr
       return [
-        { '@type': 'Offer', name: `${plan.name} – monthly`, price: monthlyPrice, priceCurrency: 'INR', url: `${getSiteUrl()}/#pricing` },
-        { '@type': 'Offer', name: `${plan.name} – yearly`, price: plan.yearlyPriceInr, priceCurrency: 'INR', url: `${getSiteUrl()}/#pricing` },
+        { '@type': 'Offer', name: `${plan.name} – monthly`, price: monthlyPrice, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` },
+        { '@type': 'Offer', name: `${plan.name} – yearly`, price: plan.yearlyPriceInr, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` },
       ]
     })
     const softwareStructuredData = {

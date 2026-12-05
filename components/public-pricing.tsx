@@ -19,7 +19,7 @@ export type LandingPlanCard = {
 const icon = (name: string) => <span aria-hidden="true" className="material-symbols-outlined">{name}</span>
 export default function PublicPricing({plans}: {plans: LandingPlanCard[]}) {
 const [billingCycle,setBillingCycle]=useState<'MONTHLY'|'YEARLY'>('MONTHLY')
-return (<section id="pricing" className="landing-section">
+return (<section id="pricing" className="landing-section pricing-comparison">
         <div className="landing-section-head">
           <span className="eyebrow">TRANSPARENT PRICING</span>
           <h2>Start Free, Upgrade Anytime</h2>
@@ -37,7 +37,7 @@ return (<section id="pricing" className="landing-section">
               className={billingCycle === 'YEARLY' ? 'filter-active' : ''}
               onClick={() => setBillingCycle('YEARLY')}
             >
-              Yearly (Save up to 17%)
+              Yearly
             </button>
           </div>
         </div>
@@ -86,7 +86,7 @@ return (<section id="pricing" className="landing-section">
                   )}
                 </div>
                 <ul className="plan-feature-list">
-                  {plan.features.slice(0, 7).map((f) => (
+                  {plan.features.map((f) => (
                     <li key={f.key} className={f.enabled ? 'feat-on' : 'feat-off'}>
                       {icon(f.enabled ? 'check_circle' : 'cancel')}
                       <span>
