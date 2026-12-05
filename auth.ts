@@ -1,10 +1,15 @@
 import NextAuth from 'next-auth'
 import Credentials from 'next-auth/providers/credentials'
+import Google from 'next-auth/providers/google'
+import { headers } from 'next/headers'
 import { compare } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
 import { isHostedEnvironment, sanitizeHostedAuthUrlEnv } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { loginHistory, users } from '@/lib/db/schema'
+import { normalizeEmail } from '@/lib/auth/email-address'
+import { resolveGoogleSignIn } from '@/lib/auth/google'
+import { consumeRateLimit } from '@/lib/rate-limit'
 import { ensurePlatformBootstrapped } from '@/lib/seed-platform'
 
 sanitizeHostedAuthUrlEnv()
@@ -20,6 +25,26 @@ const cookieOptions = {
   sameSite: 'lax' as const,
   path: '/',
   secure: isHttps,
+}
+
+export const googleSignInEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET)
+
+const LOGIN_WINDOW_MS = 15 * 60_000
+
+async function resolveTenant(user: { teamOwnerId: string | null }) {
+  if (!user.teamOwnerId) return { tenantOwnerId: null as string | null, teamPermissionVersion: 0 }
+  const [parent] = await db
+    .select({
+      id: users.id,
+      isActive: users.isActive,
+      deletedAt: users.deletedAt,
+      teamPermissionVersion: users.teamPermissionVersion,
+    })
+    .from(users)
+    .where(eq(users.id, user.teamOwnerId))
+    .limit(1)
+  if (!parent || !parent.isActive || parent.deletedAt !== null) return null
+  return { tenantOwnerId: parent.id, teamPermissionVersion: parent.teamPermissionVersion }
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -42,54 +67,89 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   session: { strategy: 'jwt', maxAge: 60 * 60 * 24 * 7 },
   pages: { signIn: '/sign-in' },
-  providers: [Credentials({
-    credentials: {
-      email: { label: 'Email', type: 'email' },
-      password: { label: 'Password', type: 'password' },
-    },
-    async authorize(credentials) {
-      await ensurePlatformBootstrapped()
-      const email = typeof credentials.email === 'string' ? credentials.email.trim().toLowerCase() : ''
-      const password = typeof credentials.password === 'string' ? credentials.password : ''
-      if (!email || !password || password.length > 200) return null
-      const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
-      if (!user || !user.isActive || user.deletedAt !== null || !(await compare(password, user.passwordHash))) return null
+  providers: [
+    Credentials({
+      credentials: {
+        email: { label: 'Email', type: 'email' },
+        password: { label: 'Password', type: 'password' },
+      },
+      async authorize(credentials) {
+        await ensurePlatformBootstrapped()
+        const email = normalizeEmail(credentials.email)
+        const password = typeof credentials.password === 'string' ? credentials.password : ''
+        if (!email || !password || password.length > 200) return null
 
-      let tenantOwnerId: string | null = null
-      let teamPermissionVersion = 0
-      if (user.teamOwnerId) {
-        const [parent] = await db
+        const reqHeaders = await headers()
+        const ip = reqHeaders.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
+        const ipLimit = await consumeRateLimit(`login:ip:${ip}`, 30, LOGIN_WINDOW_MS)
+        const emailLimit = await consumeRateLimit(`login:email:${email}`, 10, LOGIN_WINDOW_MS)
+        if (!ipLimit.allowed || !emailLimit.allowed) return null
+
+        const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
+        if (!user || !user.isActive || user.deletedAt !== null || !(await compare(password, user.passwordHash))) return null
+        if (!user.emailVerifiedAt) return null
+
+        const tenant = await resolveTenant(user)
+        if (!tenant) return null
+
+        await Promise.all([
+          db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id)),
+          db.insert(loginHistory).values({ userId: user.id, ipAddress: 'web', userAgent: 'browser' }),
+        ]).catch(() => {})
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          passwordFingerprint: user.passwordHash.slice(0, 16),
+          tenantOwnerId: tenant.tenantOwnerId,
+          teamPermissionVersion: tenant.teamPermissionVersion,
+        }
+      },
+    }),
+    ...(googleSignInEnabled
+      ? [
+          Google({
+            clientId: process.env.AUTH_GOOGLE_ID,
+            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+            authorization: { params: { prompt: 'select_account' } },
+          }),
+        ]
+      : []),
+  ],
+  callbacks: {
+    async signIn({ account, profile }) {
+      if (account?.provider !== 'google') return true
+      return resolveGoogleSignIn(profile)
+    },
+    async jwt({ token, user, account }) {
+      if (account?.provider === 'google') {
+        // Google sessions are only issued for accounts that were linked by a verified Google identity during sign-up.
+        const [linked] = await db
           .select({
             id: users.id,
+            role: users.role,
+            passwordHash: users.passwordHash,
+            teamOwnerId: users.teamOwnerId,
             isActive: users.isActive,
             deletedAt: users.deletedAt,
-            teamPermissionVersion: users.teamPermissionVersion,
+            emailVerifiedAt: users.emailVerifiedAt,
           })
           .from(users)
-          .where(eq(users.id, user.teamOwnerId))
+          .where(eq(users.googleSub, account.providerAccountId))
           .limit(1)
-        if (!parent || !parent.isActive || parent.deletedAt !== null) return null
-        tenantOwnerId = parent.id
-        teamPermissionVersion = parent.teamPermissionVersion
+        const tenant = linked ? await resolveTenant(linked) : null
+        if (!linked || !tenant || !linked.isActive || linked.deletedAt !== null || !linked.emailVerifiedAt) return null
+
+        token.id = linked.id
+        token.role = linked.role
+        token.passwordFingerprint = linked.passwordHash.slice(0, 16)
+        token.tenantOwnerId = tenant.tenantOwnerId
+        token.teamPermissionVersion = tenant.teamPermissionVersion
+        await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, linked.id))
+        return token
       }
 
-      await Promise.all([
-        db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id)),
-        db.insert(loginHistory).values({ userId: user.id, ipAddress: 'web', userAgent: 'browser' }),
-      ]).catch(() => {})
-      return {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        passwordFingerprint: user.passwordHash.slice(0, 16),
-        tenantOwnerId,
-        teamPermissionVersion,
-      }
-    },
-  })],
-  callbacks: {
-    async jwt({ token, user }) {
       if (user) {
         token.id = user.id
         token.role = user.role
@@ -105,11 +165,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             isActive: users.isActive,
             deletedAt: users.deletedAt,
             teamOwnerId: users.teamOwnerId,
+            emailVerifiedAt: users.emailVerifiedAt,
           })
           .from(users)
           .where(eq(users.id, String(token.id)))
           .limit(1)
-        if (!current?.isActive || current.deletedAt !== null || current.passwordHash.slice(0, 16) !== token.passwordFingerprint) return null
+        if (
+          !current?.isActive ||
+          current.deletedAt !== null ||
+          !current.emailVerifiedAt ||
+          current.passwordHash.slice(0, 16) !== token.passwordFingerprint
+        ) {
+          return null
+        }
 
         if (current.teamOwnerId) {
           // Enforce tenant-scoped team permission version invalidation for Team Members ONLY

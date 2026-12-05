@@ -2,7 +2,13 @@ import { NextRequest, NextResponse } from 'next/server'
 import { buildWorkbookBuffer } from '@/lib/excel'
 import { getUserEntitlements } from '@/lib/plans'
 import { getIstDate } from '@/lib/queries'
-import { queryUserReports, ReportPreset, ReportSortField, resolvePresetRange } from '@/lib/reports-queries'
+import {
+  LIMITED_EXCEL_EXPORT_ROWS,
+  queryUserReports,
+  ReportPreset,
+  ReportSortField,
+  resolvePresetRange,
+} from '@/lib/reports-queries'
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
@@ -41,7 +47,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Excel export requires an active plan. Please upgrade.' }, { status: 403 })
   }
   const historyLimitDays = entitlements.features.report_history_days?.limitValue ?? null
-  const maxRows = excelPolicy.tierValue === 'LIMITED' ? 50 : 5000
+  const maxRows = excelPolicy.tierValue === 'LIMITED' ? LIMITED_EXCEL_EXPORT_ROWS : 5000
 
   const sp = request.nextUrl.searchParams
   const today = getIstDate()

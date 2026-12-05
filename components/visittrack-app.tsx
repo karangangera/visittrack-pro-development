@@ -167,6 +167,20 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
     setStreakDays(initialData.user.streakDays)
   }, [initialData])
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') router.refresh()
+    }
+    const timer = window.setInterval(refreshWhenVisible, 30_000)
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
+  }, [router])
+
   const todayCompleted = visits.filter((visit) => visit.status === 'COMPLETED').length
   const completedWorkedSeconds = useMemo(
     () => visits.filter((v) => v.status === 'COMPLETED').reduce((sum, visit) => sum + visit.durationSeconds, 0),
@@ -464,56 +478,6 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
         />
       )}
       <section className="summary-grid">
-        <article className="target-card">
-          <div className="target-title">
-            <span className="target-icon">{icon('flag')}</span>
-            <div>
-              <div className="eyebrow">YOUR DAILY GOAL</div>
-              <h2>Today&apos;s field target</h2>
-            </div>
-          </div>
-          <div className="ring-wrap">
-            <svg
-              className="progress-ring"
-              viewBox="0 0 120 120"
-              role="img"
-              aria-label={`${todayCompleted} of ${target} visits completed`}
-            >
-              <circle cx="60" cy="60" r="49" fill="none" stroke="#E6F4F1" strokeWidth="10" />
-              <circle
-                cx="60"
-                cy="60"
-                r="49"
-                fill="none"
-                stroke="#0B4F4A"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray={`${Math.min(1, todayCompleted / target) * 308} 308`}
-                transform="rotate(-90 60 60)"
-              />
-              <text x="60" y="56" textAnchor="middle" className="ring-value">
-                {todayCompleted}/{target}
-              </text>
-              <text x="60" y="73" textAnchor="middle" className="ring-caption">
-                VISITS
-              </text>
-            </svg>
-            <button
-              type="button"
-              className="tune-button"
-              disabled={!initialData.subscription.canAddData}
-              onClick={() => setTargetOpen(true)}
-            >
-              {icon('tune')} Edit target
-            </button>
-          </div>
-          <div className="target-meta">
-            <span className="complete-pill">
-              {todayCompleted}/{target} completed
-            </span>
-            <span className="completion-rate">{Math.min(100, Math.round((todayCompleted / target) * 100))}%</span>
-          </div>
-        </article>
         <article className="hero-card">
           <div className="hero-top">
             <span className="hero-chip">{icon('near_me')} NEXT VISIT</span>
@@ -579,6 +543,56 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
               <p>{active ? 'Finish your current visit to see the next priority.' : 'Every active company has been visited today.'}</p>
             </div>
           )}
+        </article>
+        <article className="target-card">
+          <div className="target-title">
+            <span className="target-icon">{icon('flag')}</span>
+            <div>
+              <div className="eyebrow">YOUR DAILY GOAL</div>
+              <h2>Today&apos;s field target</h2>
+            </div>
+          </div>
+          <div className="ring-wrap">
+            <svg
+              className="progress-ring"
+              viewBox="0 0 120 120"
+              role="img"
+              aria-label={`${todayCompleted} of ${target} visits completed`}
+            >
+              <circle cx="60" cy="60" r="49" fill="none" stroke="#E6F4F1" strokeWidth="10" />
+              <circle
+                cx="60"
+                cy="60"
+                r="49"
+                fill="none"
+                stroke="#0B4F4A"
+                strokeWidth="10"
+                strokeLinecap="round"
+                strokeDasharray={`${Math.min(1, todayCompleted / target) * 308} 308`}
+                transform="rotate(-90 60 60)"
+              />
+              <text x="60" y="56" textAnchor="middle" className="ring-value">
+                {todayCompleted}/{target}
+              </text>
+              <text x="60" y="73" textAnchor="middle" className="ring-caption">
+                VISITS
+              </text>
+            </svg>
+            <button
+              type="button"
+              className="tune-button"
+              disabled={!initialData.subscription.canAddData}
+              onClick={() => setTargetOpen(true)}
+            >
+              {icon('tune')} Edit target
+            </button>
+          </div>
+          <div className="target-meta">
+            <span className="complete-pill">
+              {todayCompleted}/{target} completed
+            </span>
+            <span className="completion-rate">{Math.min(100, Math.round((todayCompleted / target) * 100))}%</span>
+          </div>
         </article>
         <HoursSummaryCard
           active={active}

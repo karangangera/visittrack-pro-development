@@ -26,6 +26,7 @@ export type SendEmailInput = {
   html?: string
   templateKey?: string
   metadata?: Record<string, unknown>
+  logPreview?: string
   credentials?: {
     email: string
     password: string
@@ -184,7 +185,7 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       templateKey: input.templateKey ?? null,
       status: 'QUEUED_DEV',
       metadataJson: JSON.stringify({
-        previewText: safePreviewText,
+        previewText: input.logPreview ?? safePreviewText,
         hasCredentialsBlock: Boolean(input.credentials),
         ...(input.metadata ?? {}),
       }),

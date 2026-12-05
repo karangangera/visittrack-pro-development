@@ -770,6 +770,7 @@ export async function adminCreateSubAdmin(input: {
       name,
       email,
       passwordHash,
+      emailVerifiedAt: new Date(),
       role: 'SUB_ADMIN',
       permissionsJson: JSON.stringify(input.permissions),
       isActive: true,

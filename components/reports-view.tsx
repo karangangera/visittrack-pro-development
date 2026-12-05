@@ -84,6 +84,7 @@ const PRESETS: { id: ReportPreset; label: string }[] = [
 export default function ReportsView({
   initialReport,
   canExportExcel = true,
+  excelRowLimit = null,
   historyLimitDays = null,
   canViewTeam = false,
   canApproveVisits = false,
@@ -92,6 +93,7 @@ export default function ReportsView({
 }: {
   initialReport: ReportPayload
   canExportExcel?: boolean
+  excelRowLimit?: number | null
   historyLimitDays?: number | null
   canViewTeam?: boolean
   canApproveVisits?: boolean
@@ -266,6 +268,9 @@ export default function ReportsView({
           <p>
             Showing <strong className="numeric">{report.from}</strong> to <strong className="numeric">{report.to}</strong>
           </p>
+          {canExportExcel && excelRowLimit && (
+            <small>Excel export includes the first {excelRowLimit} rows on your current plan.</small>
+          )}
         </div>
         <button
           type="button"

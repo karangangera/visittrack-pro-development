@@ -25,6 +25,8 @@ export const users = pgTable('visittrack_users', {
   designation: text('designation'),
   bio: text('bio'),
   passwordHash: text('password_hash').notNull(),
+  emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
+  googleSub: text('google_sub').unique(),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
   role: roleEnum('role').notNull().default('FIELD_REP'),
   permissionsJson: text('permissions_json'),
@@ -373,6 +375,32 @@ export const rateLimits = pgTable('visittrack_rate_limits', {
   count: integer('count').notNull().default(0),
   resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
 })
+
+export const pendingRegistrations = pgTable('visittrack_pending_registrations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  phone: text('phone').notNull().default(''),
+  passwordHash: text('password_hash').notNull(),
+  flowTokenHash: text('flow_token_hash').notNull(),
+  lastCodeSentAt: timestamp('last_code_sent_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('visittrack_pending_flow_token').on(table.flowTokenHash),
+])
+
+export const emailVerificationCodes = pgTable('visittrack_email_verification_codes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  pendingRegistrationId: uuid('pending_registration_id').notNull().references(() => pendingRegistrations.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').notNull(),
+  status: text('status').notNull().default('ACTIVE'), // ACTIVE | CONSUMED | SUPERSEDED | EXPIRED | LOCKED
+  attempts: integer('attempts').notNull().default(0),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('visittrack_verification_codes_pending').on(table.pendingRegistrationId, table.createdAt),
+])
 
 export const emailLogs = pgTable('visittrack_email_logs', {
   id: uuid('id').defaultRandom().primaryKey(),

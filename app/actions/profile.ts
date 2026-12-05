@@ -145,12 +145,7 @@ export async function changePassword(input: {
     to: user.email,
     subject: 'Your TrackzySoft password was updated',
     templateKey: 'password_changed',
-    text: `Hi ${user.name},\n\nYour TrackzySoft account password was updated just now. If you did not make this change, contact support immediately.`,
-    credentials: {
-      email: user.email,
-      password: newPassword,
-      note: 'Your updated login credentials are shown above.',
-    },
+    text: `Hi ${user.name},\n\nYour TrackzySoft account password was updated just now. If you did not make this change, use Forgot password on the sign-in page and contact support immediately.`,
   })
 
   return { ok: true, email: user.email }

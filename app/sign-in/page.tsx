@@ -1,19 +1,21 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
+import { auth, googleSignInEnabled } from '@/auth'
 import { AuthForm } from '@/components/auth-form'
 import { TrackzyLogo } from '@/components/trackzy-logo'
+import { AUTH_MESSAGES, authErrorForCode } from '@/lib/auth/messages'
 
 export const dynamic = 'force-dynamic'
 
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ reset?: string; loggedOut?: string; deleted?: string; error?: string; reason?: string; sessionExpired?: string }>
+  searchParams: Promise<{ reset?: string; loggedOut?: string; deleted?: string; error?: string; reason?: string; sessionExpired?: string; verified?: string }>
 }) {
   const session = await auth()
   if (session?.user) redirect('/')
   const sp = await searchParams
+  const googleError = authErrorForCode(sp.error)
   const permissionsUpdated = sp.sessionExpired === 'permissions' || sp.reason === 'session_expired'
   return (
     <main className="auth-shell">
@@ -32,7 +34,9 @@ export default async function SignInPage({
             Your workspace permissions were updated by your team owner, or your session expired. Please sign in again.
           </p>
         )}
-        <AuthForm mode="sign-in" />
+        {sp.verified === '1' && <p className="auth-success" role="status">{AUTH_MESSAGES.verifiedSignIn}</p>}
+        {googleError && <p className="auth-error" role="alert">{googleError}</p>}
+        <AuthForm mode="sign-in" googleEnabled={googleSignInEnabled} />
         <p className="auth-switch">
           New to TrackzySoft? <Link href="/sign-up">Create a free account</Link>
         </p>
