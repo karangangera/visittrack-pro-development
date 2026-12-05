@@ -77,6 +77,8 @@ export default function LandingPage({
             <a href="#services">Services</a>
             <a href="#excel-engine">Excel Converter</a>
             <a href="#pricing">Plans</a>
+            <Link href="/about">About</Link>
+            <Link href="/features">Features</Link>
           </nav>
           <div className="landing-header-actions">
             <Link href="/sign-in" className="primary-button landing-cta-btn">
