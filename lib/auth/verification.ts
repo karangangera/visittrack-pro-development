@@ -66,7 +66,7 @@ export async function deliverVerificationCode(email: string, name: string, code:
     text: `Hi ${name},\n\nYour TrackzySoft verification code is ${code}. It expires in 5 minutes.\n\nIf you did not request this code, you can ignore this email.`,
     logPreview: 'Email verification code (redacted)',
   })
-  if (result.status === 'FAILED') {
+  if (result.status !== 'SENT') {
     await db
       .update(emailVerificationCodes)
       .set({ status: 'SUPERSEDED' })

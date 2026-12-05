@@ -178,6 +178,17 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
     normalizedTo.endsWith('.local') ||
     normalizedTo.endsWith('@visittrack.com')
 
+  if (input.templateKey === 'email_verification' && process.env.NODE_ENV === 'production' && (!host || !user || !pass || isSyntheticTestRecipient)) {
+    await db.insert(emailLogs).values({
+      toEmail: input.to,
+      subject: input.subject,
+      templateKey: input.templateKey,
+      status: 'FAILED',
+      errorMessage: 'SMTP configuration missing or recipient unsupported',
+    })
+    return { status: 'FAILED', error: 'Email delivery unavailable' }
+  }
+
   if (!host || isSyntheticTestRecipient) {
     await db.insert(emailLogs).values({
       toEmail: input.to,
@@ -199,6 +210,9 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       port,
       secure,
       auth: user && pass ? { user, pass } : undefined,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     })
 
     const html =
@@ -210,7 +224,7 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       })
 
     const logoBuffer = getTrackzyEmailLogoBuffer()
-    await transporter.sendMail({
+    const delivery = await transporter.sendMail({
       from,
       replyTo,
       to: input.to,
@@ -228,6 +242,8 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
           ]
         : undefined,
     })
+
+    if (!delivery.accepted?.length || delivery.rejected?.length) throw new Error('SMTP recipient not accepted')
 
     await db.insert(emailLogs).values({
       toEmail: input.to,
