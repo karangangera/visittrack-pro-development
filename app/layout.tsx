@@ -95,25 +95,7 @@ const structuredData = [
     url: getSiteUrl(),
     logo: new URL('/assets/brand/badge.png', getSiteUrl()).href,
   },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    '@id': `${getSiteUrl()}/#software`,
-    publisher: { '@id': `${getSiteUrl()}/#organization` },
-    name: 'TrackzySoft',
-    url: getSiteUrl(),
-    description: SITE_DESCRIPTION,
-    applicationCategory: 'BusinessApplication',
-    operatingSystem: 'Web',
-    browserRequirements: 'Requires a modern web browser and internet connection.',
-    featureList: [
-      'Field visit tracking and management',
-      'Live punch-in and punch-out timers',
-      'Client and company directory',
-      'Follow-up reminders and field team reporting',
-      'PDF, image, and document to Excel conversion',
-    ],
-  },
+
 ]
 
 export default function RootLayout({
