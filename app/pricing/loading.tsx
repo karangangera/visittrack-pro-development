@@ -1,2 +1,3 @@
-// Public navigation must not show the global workspace loader.
-export default function Loading() { return null }
+import PublicHeader from '@/components/public-header'
+import PublicFooter from '@/components/public-footer'
+export default function Loading(){return <main className="landing-shell public-pricing-page"><PublicHeader/><section className="pricing-intro"><span className="landing-badge">PRICING &amp; PLANS</span><h1>Choose the right plan for your business.</h1><p>Compare subscription features and select monthly or yearly billing.</p></section><section className="landing-section pricing-comparison" aria-busy="true" aria-label="Loading subscription plans"><div className="landing-section-head"><h2>Start Free, Upgrade Anytime</h2><p>Compare plans tailored for solo field reps and scaling teams.</p></div><div className="plans-grid">{[0,1,2].map(i=><div key={i} className="plan-card pricing-placeholder" aria-hidden="true"><div/><div/><div/><div/><div/></div>)}</div></section><PublicFooter/></main>}
