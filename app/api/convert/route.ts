@@ -6,6 +6,7 @@ import { assertFeatureAllowed, getMonthlyUsage, getSettingNumber } from '@/lib/p
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 120
 
 function inferSafeTypeLabel(filename: string): string {
   const lower = (filename || '').toLowerCase()
@@ -119,7 +120,7 @@ export async function POST(request: NextRequest) {
   try {
     const extraction = await Promise.race([
       extractTablesFromBuffer(buffer, file.name),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Conversion timed out. Please try a smaller file.')), 45_000)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Conversion timed out. Please try a smaller file.')), 90_000)),
     ])
     detectedType = extraction.fileType
 
