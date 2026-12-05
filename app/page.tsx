@@ -82,7 +82,6 @@ export default async function HomePage() {
     description: 'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web',
-    browserRequirements: 'Requires a modern web browser and internet connection.',
     offers,
     featureList: [
       'Field visit tracking and management',
