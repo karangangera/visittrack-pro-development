@@ -235,6 +235,8 @@ export function GlobalUiProvider({ children }: { children: React.ReactNode }) {
         const dest = new URL(anchor.href, window.location.href)
         if (dest.origin !== window.location.origin) return
         if (dest.pathname.startsWith('/api/')) return
+        // Public marketing navigation should keep the current page visible.
+        if (anchor.closest('.landing-shell')) return
         if (dest.pathname === window.location.pathname && dest.search === window.location.search) return
         setLoading(true)
         if (loadingTimeoutRef.current) window.clearTimeout(loadingTimeoutRef.current)
