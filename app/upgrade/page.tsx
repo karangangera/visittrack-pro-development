@@ -74,7 +74,7 @@ export default async function UpgradePage() {
         daysRemaining={dashboard.subscription.daysRemaining}
         razorpayConfigured={rzp.isConfigured && process.env.RAZORPAY_CHECKOUT_ENABLED === 'true'}
         customer={{ name: dashboard.user.name, email: dashboard.user.email }}
-        whatsappNumber={process.env.WHATSAPP_PAYMENT_NUMBER || '919409270016'}
+        whatsappNumber="919409270016"
       />
     </AppShell>
   )
