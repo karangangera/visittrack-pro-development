@@ -52,7 +52,7 @@ export async function startRegistration(input: RegistrationInput): Promise<SendC
 
   if (name.length < 2 || name.length > 100) return { ok: false, error: AUTH_MESSAGES.invalidName }
   if (!isValidEmailFormat(email)) return { ok: false, error: AUTH_MESSAGES.invalidEmailFormat }
-  const passwordError = validateStrongPassword(password)
+  const passwordError = validateStrongPassword(password, 8)
   if (passwordError) return { ok: false, error: passwordError }
 
   const ip = await clientIp()
