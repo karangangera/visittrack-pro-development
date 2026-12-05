@@ -236,7 +236,10 @@ export function GlobalUiProvider({ children }: { children: React.ReactNode }) {
         if (dest.origin !== window.location.origin) return
         if (dest.pathname.startsWith('/api/')) return
         // Public marketing navigation should keep the current page visible.
-        if (anchor.closest('.landing-shell')) return
+        if (anchor.closest('.landing-shell') || ['/about', '/features', '/pricing', '/visit-management', '/excel-converter'].includes(dest.pathname.replace(/\/$/, ''))) {
+          stopLoading()
+          return
+        }
         if (dest.pathname === window.location.pathname && dest.search === window.location.search) return
         setLoading(true)
         if (loadingTimeoutRef.current) window.clearTimeout(loadingTimeoutRef.current)
@@ -247,7 +250,7 @@ export function GlobalUiProvider({ children }: { children: React.ReactNode }) {
     }
     document.addEventListener('click', onDocClick, true)
     return () => document.removeEventListener('click', onDocClick, true)
-  }, [])
+  }, [stopLoading])
 
   return (
     <>
