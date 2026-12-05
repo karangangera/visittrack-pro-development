@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import AppShell from '@/components/app-shell'
 import ReportsView from '@/components/reports-view'
 import { getDashboardData, getIstDate } from '@/lib/queries'
-import { getTeamReportMembers, queryUserReports } from '@/lib/reports-queries'
+import { getTeamReportMembers, LIMITED_EXCEL_EXPORT_ROWS, queryUserReports } from '@/lib/reports-queries'
 import { canPerform, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,8 @@ export default async function ReportsPage() {
       dashboard.subscription.features?.excel_export?.enabled &&
       canPerform(actor, 'reports.export'),
   )
+  const excelRowLimit =
+    dashboard.subscription.features?.excel_export?.tierValue === 'LIMITED' ? LIMITED_EXCEL_EXPORT_ROWS : null
   const canViewTeam = actor.isParent || canPerform(actor, 'reports.view_team')
   const canApproveVisits = canPerform(actor, 'visits.approve')
   const canDeleteVisits = canPerform(actor, 'visits.delete')
@@ -73,6 +75,7 @@ export default async function ReportsPage() {
       <ReportsView
         initialReport={initialReport}
         canExportExcel={canExportExcel}
+        excelRowLimit={excelRowLimit}
         historyLimitDays={historyLimitDays}
         canViewTeam={canViewTeam}
         canApproveVisits={canApproveVisits}

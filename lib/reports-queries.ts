@@ -3,6 +3,8 @@ import { db } from '@/lib/db'
 import { companies, punchRecords, users } from '@/lib/db/schema'
 import { getIstDate } from '@/lib/queries'
 
+export const LIMITED_EXCEL_EXPORT_ROWS = 50
+
 export type ReportPreset = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'lastMonth' | 'custom'
 export type ReportSortField =
   | 'dateIst'
