@@ -5,6 +5,7 @@ import { assertFeatureAllowed, getMonthlyUsage, getSettingNumber } from '@/lib/p
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 120
 
 export async function POST(request: NextRequest) {
   const actor = await getWorkspaceActor()
