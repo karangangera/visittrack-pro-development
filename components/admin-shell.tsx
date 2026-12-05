@@ -51,7 +51,6 @@ export default function AdminShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [topMenuOpen, setTopMenuOpen] = useState(false)
   const [sideMenuOpen, setSideMenuOpen] = useState(false)
-  const [mobileDrawer, setMobileDrawer] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const logoutLockRef = useRef(false)
   const topMenuRef = useRef<HTMLDivElement>(null)
@@ -74,7 +73,6 @@ export default function AdminShell({
   useEffect(() => {
     setTopMenuOpen(false)
     setSideMenuOpen(false)
-    setMobileDrawer(false)
   }, [pathname])
 
   useEffect(() => {
@@ -140,20 +138,12 @@ export default function AdminShell({
     .toUpperCase()
 
   return (
-    <main className="app-shell">
+    <main className="app-shell admin-app-shell">
       <header className="topbar">
         <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="TrackzySoft Admin Console">
           <TrackzyLogo variant="wordmark" height={31} responsive />
           <span className="pro-badge">ADMIN</span>
         </Link>
-        <button
-          type="button"
-          className="admin-mobile-toggle"
-          aria-label="Toggle admin menu"
-          onClick={() => setMobileDrawer((v) => !v)}
-        >
-          {icon('menu')}
-        </button>
         <div className="admin-top-label">
           {icon('verified_user')} {actor.role === 'SUPER_ADMIN' ? 'SUPER ADMIN PLATFORM' : 'SUB-ADMIN PORTAL'}
         </div>
@@ -195,7 +185,7 @@ export default function AdminShell({
       </header>
       <div className="workspace">
         <aside
-          className={`sidebar admin-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${mobileDrawer ? 'admin-sidebar-open' : ''}`}
+          className={`sidebar admin-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
           aria-label="Admin navigation"
         >
           <div className="sidebar-top-control">
@@ -293,6 +283,9 @@ export default function AdminShell({
           </footer>
         </section>
       </div>
+      <nav className="mobile-bottom-nav admin-bottom-nav" aria-label="Mobile admin navigation">
+        {visibleNav.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? "page" : undefined} className={`mobile-bottom-item ${pathname === item.href ? "mobile-bottom-active" : ""}`}>{icon(item.icon)}<span>{item.label}</span></Link>)}
+      </nav>
     </main>
   )
 }
