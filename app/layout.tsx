@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   alternates: { canonical: '/' },
   title: {
-    default: 'TrackzySoft | Field Operations & Visit Management',
+    default: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     template: '%s | TrackzySoft',
   },
   applicationName: 'TrackzySoft',
@@ -59,13 +59,13 @@ export const metadata: Metadata = {
     url: getSiteUrl(),
     locale: 'en_IN',
     siteName: 'TrackzySoft',
-    title: 'TrackzySoft | Field Operations & Visit Management',
+    title: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     description: SITE_DESCRIPTION,
     images: [{ url: '/assets/brand/badge.png', width: 512, height: 512, alt: 'TrackzySoft Logo' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TrackzySoft | Field Operations & Visit Management',
+    title: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     description: SITE_DESCRIPTION,
     images: ['/assets/brand/badge.png'],
   },
@@ -84,6 +84,13 @@ const structuredData = [
     url: getSiteUrl(),
     description: SITE_DESCRIPTION,
     inLanguage: 'en-IN',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'TrackzySoft',
+    url: getSiteUrl(),
+    logo: new URL('/assets/brand/badge.png', getSiteUrl()).href,
   },
   {
     '@context': 'https://schema.org',
