@@ -1,12 +1,19 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
+import { auth, googleSignInEnabled } from '@/auth'
 import { AuthForm } from '@/components/auth-form'
 import { TrackzyLogo } from '@/components/trackzy-logo'
+import { authErrorForCode } from '@/lib/auth/messages'
 
-export default async function SignUpPage() {
+export default async function SignUpPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>
+}) {
   const session = await auth()
   if (session?.user) redirect('/')
+  const { error } = await searchParams
+  const googleError = authErrorForCode(error)
   return (
     <main className="auth-shell">
       <section className="auth-card">
@@ -16,7 +23,8 @@ export default async function SignUpPage() {
         <span className="auth-eyebrow">YOUR FIELD DAY, UNDER CONTROL</span>
         <h1>Start your free trial</h1>
         <p className="auth-intro">Create a secure account and get 60 days to organize your field work.</p>
-        <AuthForm mode="sign-up" />
+        {googleError && <p className="auth-error" role="alert">{googleError}</p>}
+        <AuthForm mode="sign-up" googleEnabled={googleSignInEnabled} />
         <p className="auth-switch">
           Already have an account? <Link href="/sign-in">Sign in</Link>
         </p>

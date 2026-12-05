@@ -182,6 +182,7 @@ export async function inviteTeamMember(input: {
         email,
         passwordHash,
         mustChangePassword: true,
+        emailVerifiedAt: new Date(),
         role: 'FIELD_REP',
         teamOwnerId: actor.tenantId,
         teamRole: resolvedRole,

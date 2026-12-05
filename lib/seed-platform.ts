@@ -238,6 +238,7 @@ async function runBootstrap(): Promise<void> {
         name: 'Karan Gangera (Super Admin)',
         passwordHash,
         mustChangePassword: true,
+        emailVerifiedAt: new Date(),
         role: 'SUPER_ADMIN',
         isActive: true,
       })
