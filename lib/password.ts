@@ -1,6 +1,6 @@
-export function validateStrongPassword(password: string): string | null {
-  if (typeof password !== 'string' || password.length < 10 || password.length > 128) {
-    return 'Password must be between 10 and 128 characters.'
+export function validateStrongPassword(password: string, minLength = 10): string | null {
+  if (typeof password !== 'string' || password.length < minLength || password.length > 128) {
+    return `Password must be between ${minLength} and 128 characters.`
   }
   if (!/[a-z]/.test(password)) {
     return 'Password must include at least one lowercase letter.'
