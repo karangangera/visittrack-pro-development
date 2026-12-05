@@ -68,7 +68,7 @@ export default function LandingPage({
 
   return (
     <div className="landing-shell">
-      <PublicHeader home />
+      <PublicHeader />
 
       <section className="landing-hero">
         <div className="landing-hero-grid">

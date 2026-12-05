@@ -3,7 +3,7 @@ import { TrackzyLogo } from '@/components/trackzy-logo'
 
 const icon = (name: string) => <span aria-hidden="true" className="material-symbols-outlined">{name}</span>
 
-export default function PublicHeader({ home = false }: { home?: boolean }) {
+export default function PublicHeader() {
   return (
     <header className="landing-header">
         <div className="landing-header-inner">
@@ -11,9 +11,10 @@ export default function PublicHeader({ home = false }: { home?: boolean }) {
             <TrackzyLogo variant="wordmark" height={32} />
           </Link>
           <nav className="landing-nav" aria-label="Landing sections">
-            <Link href={home ? "#services" : "/visit-management"}>Services</Link>
-            <Link href={home ? "#excel-engine" : "/excel-converter"}>Excel Converter</Link>
-            <Link href={home ? "#pricing" : "/pricing"}>Plans</Link>
+            <Link href="/">Home</Link>
+            <Link href="/visit-management">Services</Link>
+            <Link href="/excel-converter">Excel Converter</Link>
+            <Link href="/pricing">Plans</Link>
             <Link href="/about">About</Link>
             <Link href="/features">Features</Link>
           </nav>

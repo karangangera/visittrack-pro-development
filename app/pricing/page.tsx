@@ -2,6 +2,7 @@ import { asc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { features, planFeatures, plans } from '@/lib/db/schema'
 import { getSettingString } from '@/lib/plans'
+import Link from 'next/link'
 import PublicHeader from '@/components/public-header'
 import PublicPricing from '@/components/public-pricing'
 export const metadata = { title: 'TrackzySoft Plans', alternates: {canonical:'/pricing'} }
@@ -36,5 +37,5 @@ export default async function PricingPage(){
       }),
     }))
 
-return <main className="landing-shell"><PublicHeader/><PublicPricing plans={planCards}/>{supportEmail && <p className="landing-section">Questions? Contact {supportEmail}</p>}</main>
+return <main className="landing-shell"><PublicHeader/><PublicPricing plans={planCards}/>{supportEmail && <p className="landing-section">Questions? Contact {supportEmail}</p>}<footer className="landing-footer"><div className="landing-footer-inner"><Link href="/">TrackzySoft</Link><nav aria-label="Explore TrackzySoft" style={{display:'flex',gap:16,flexWrap:'wrap'}}><Link href="/">Home</Link><Link href="/visit-management">Services</Link><Link href="/excel-converter">Excel Converter</Link><Link href="/pricing">Plans</Link><Link href="/about">About</Link><Link href="/features">Features</Link></nav></div></footer></main>
 }

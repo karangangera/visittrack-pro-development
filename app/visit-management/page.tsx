@@ -9,16 +9,6 @@ export const metadata: Metadata = {
   openGraph: { title: "Field Visit Management | TrackzySoft", description: "TrackzySoft helps field teams organize client visits and record working hours.", url: '/visit-management' },
 }
 
-export default function PublicPage() {
-  return (
-    <main className="landing-shell">
-      <PublicHeader />
-      <section className="landing-hero">
-        <h1>Field Visit Management</h1>
-        <p>TrackzySoft helps field teams organize client visits and record working hours.</p>
-        <p>Use the company directory to plan visits, record start and end times, capture proof of visits and review visit history. Follow-up reminders help teams keep track of upcoming client activity.</p>
-        <nav aria-label="Explore TrackzySoft"><p><Link href="/">Home</Link> · <Link href="/about">About</Link> · <Link href="/features">Features</Link> · <Link href="/visit-management">Visit management</Link> · <Link href="/excel-converter">Excel converter</Link></p></nav>
-      </section>
-    </main>
-  )
-}
+const cards = [["domain","Company management","Organize customer records by priority and plan your next visit."],["timer","Time tracking","Record working time and breaks with punch-in and punch-out tools."],["photo_camera","Visit records","Capture notes and photos where your plan supports them."],["event_note","Follow-up management","Keep upcoming customer follow-ups organized."],["groups","Team coordination","Manage team access and review activity based on permissions."],["bar_chart","Reporting","Review visit history and export supported reports."]]
+const steps = ["Organize your companies","Record visits and follow-ups","Review activity and reports"]
+export default function PublicPage(){return <main className="landing-shell"><PublicHeader/><section className="landing-hero"><div className="landing-hero-grid"><div><span className="landing-badge">FIELD OPERATIONS SERVICES</span><h1>Manage every client visit with confidence.</h1><p className="landing-hero-sub">Bring company records, field activity, follow-ups and team reporting into one connected workspace.</p><div className="landing-hero-ctas"><Link href="/sign-up" className="primary-button landing-hero-primary">Get started</Link><Link href="/pricing" className="map-button landing-hero-secondary">Compare plans</Link></div></div><div className="landing-preview-card"><span className="eyebrow">HOW IT WORKS</span>{steps.map((step,i)=><div key={step} style={{padding:'16px 0',borderBottom:i===steps.length-1?'none':'1px solid var(--border)'}}><strong>{i+1}. {step}</strong></div>)}</div></div></section><section className="landing-section"><div className="landing-section-head"><span className="eyebrow">EXPLORE THE TOOLS</span><h2>Tools for field operations</h2></div><div className="landing-services-grid">{cards.map(([icon,title,desc])=><article className="landing-service-card" key={title}><span className="landing-service-icon"><span className="material-symbols-outlined" aria-hidden="true">{icon}</span></span><h3>{title}</h3><p>{desc}</p></article>)}</div></section><section className="landing-section"><div className="landing-section-head"><h2>Find the right plan for your business</h2><Link href="/pricing" className="primary-button landing-hero-primary">View plans</Link></div></section><footer className="landing-footer"><div className="landing-footer-inner"><Link href="/">TrackzySoft</Link><nav aria-label="Explore TrackzySoft" style={{display:'flex',gap:16,flexWrap:'wrap'}}><Link href="/">Home</Link><Link href="/visit-management">Services</Link><Link href="/excel-converter">Excel Converter</Link><Link href="/pricing">Plans</Link><Link href="/about">About</Link><Link href="/features">Features</Link></nav></div></footer></main>}

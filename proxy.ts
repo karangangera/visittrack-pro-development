@@ -4,6 +4,7 @@ const PUBLIC_PATHS = new Set([
   '/',
   '/about',
   '/features',
+  '/pricing',
   '/visit-management',
   '/excel-converter',
   '/sign-in',
