@@ -349,7 +349,7 @@ export default function UpgradeView({
                 ))}
               </ul>
               {isPaid ? (
-                <div style={{ display: 'grid', gap: '8px' }}>
+                <div className="plan-payment-actions">
                 <a className="primary-button" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(['Hello TrackzySoft Team, I would like to purchase or upgrade my plan.', `Name: ${customer.name}`, `Email: ${customer.email}`, `Current plan: ${currentPlanCode}`, `Selected plan: ${plan.name} (${plan.code})`, `Billing cycle: ${billingCycle}`, `Quoted amount: INR ${discounted}`, `Coupon: ${appliedCoupon?.planCode === plan.code ? appliedCoupon.code : 'None'}`, 'Please confirm the price and payment instructions. Activate my plan after verifying payment.'].join('\n'))}`}>
                   {icon('chat')} Pay via WhatsApp
                 </a>
