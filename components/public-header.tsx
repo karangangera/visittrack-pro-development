@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { TrackzyLogo } from '@/components/trackzy-logo'
-const links = [['/','Home'],['/visit-management','Services'],['/excel-converter','Excel Converter'],['/pricing','Plans'],['/about','About'],['/features','Features']]
+const links = [['/','Home'],['/visit-management','Services'],['/excel-converter','Excel Converter'],['/#pricing','Pricing'],['/about','About'],['/features','Features']]
 export default function PublicHeader(){
  const path=usePathname()
  const [open,setOpen]=useState(false)
