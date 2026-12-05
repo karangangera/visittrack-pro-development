@@ -6,10 +6,18 @@ const nextConfig = {
   outputFileTracingExcludes: {
     '*': ['./.pgdata/**'],
   },
+  outputFileTracingIncludes: {
+    '/api/convert/**': [
+      './node_modules/pdfjs-dist/legacy/build/**/*',
+      './node_modules/pdfjs-dist/wasm/**/*',
+      './node_modules/pdfjs-dist/standard_fonts/**/*',
+      './node_modules/pdfjs-dist/cmaps/**/*',
+    ],
+  },
   experimental: {
     proxyClientMaxBodySize: '50mb',
   },
-  serverExternalPackages: ['pdfkit', 'tesseract.js', '@napi-rs/canvas', 'pdfjs-dist'],
+  serverExternalPackages: ['pdfkit', 'tesseract.js', '@napi-rs/canvas', 'pdfjs-dist', 'utif'],
   async headers() {
     return [
       {

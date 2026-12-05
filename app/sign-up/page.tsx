@@ -5,6 +5,8 @@ import { AuthForm } from '@/components/auth-form'
 import { TrackzyLogo } from '@/components/trackzy-logo'
 import { authErrorForCode } from '@/lib/auth/messages'
 
+export const dynamic = 'force-dynamic'
+
 export default async function SignUpPage({
   searchParams,
 }: {
@@ -24,7 +26,7 @@ export default async function SignUpPage({
         <h1>Start your free trial</h1>
         <p className="auth-intro">Create a secure account and get 60 days to organize your field work.</p>
         {googleError && <p className="auth-error" role="alert">{googleError}</p>}
-        <AuthForm mode="sign-up" googleEnabled={googleSignInEnabled} />
+        <AuthForm mode="sign-up" googleEnabled={googleSignInEnabled()} />
         <p className="auth-switch">
           Already have an account? <Link href="/sign-in">Sign in</Link>
         </p>

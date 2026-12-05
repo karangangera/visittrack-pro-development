@@ -239,7 +239,7 @@ function normalizeGridToSheet(name: string, rawGrid: unknown[][]): ExtractedShee
   }
 }
 
-function parseDelimitedText(text: string): string[][] {
+export function parseDelimitedText(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, '')
   const sampleLines = clean.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(0, 10)
   if (sampleLines.length === 0) return []
@@ -432,9 +432,9 @@ function extractLegacyDoc(buffer: Buffer): ExtractedSheet[] {
 // Coordinate-based PDF & OCR table extraction (multi-table + sparse col)
 // =====================================================================
 
-type PositionedItem = { text: string; x: number; y: number; width: number; height: number }
-type CellSpan = { x: number; endX: number; text: string }
-type VisualLine = { y: number; height: number; fullText: string; cells: CellSpan[] }
+export type PositionedItem = { text: string; x: number; y: number; width: number; height: number }
+export type CellSpan = { x: number; endX: number; text: string }
+export type VisualLine = { y: number; height: number; fullText: string; cells: CellSpan[] }
 
 const HEADER_KEYWORDS = new Set([
   'date',
@@ -488,7 +488,7 @@ function isNoiseLine(text: string): boolean {
   return false
 }
 
-function buildVisualLines(items: PositionedItem[]): VisualLine[] {
+export function buildVisualLines(items: PositionedItem[]): VisualLine[] {
   // Split single PDF tokens that contain 3+ spaces inside one span (rare but happens in exported PDFs)
   const splitItems: PositionedItem[] = []
   for (const item of items) {
@@ -780,7 +780,7 @@ function alignRowsWithoutHeader(lines: VisualLine[], sectionName: string): { hea
   return { headers: grid[0], rows: grid.slice(1) }
 }
 
-function extractStructuredTablesFromPage(items: PositionedItem[], pageNum: number): ExtractedSheet[] {
+export function extractStructuredTablesFromPage(items: PositionedItem[], pageNum: number): ExtractedSheet[] {
   const visualLines = buildVisualLines(items).filter((l) => !isNoiseLine(l.fullText))
   if (visualLines.length === 0) return []
 
@@ -913,12 +913,13 @@ async function normalizeImageToOcrPng(imageBuffer: Buffer): Promise<Buffer> {
   return canvas.toBuffer('image/png')
 }
 
-async function ocrImageToItems(imageBuffer: Buffer): Promise<{ items: PositionedItem[]; rawText: string }> {
+export async function ocrImageToItems(imageBuffer: Buffer): Promise<{ items: PositionedItem[]; rawText: string }> {
   const pngBuffer = await normalizeImageToOcrPng(imageBuffer)
   const { createWorker } = await import('tesseract.js')
   const worker = await createWorker('eng', 1, {
     cachePath: path.join(os.tmpdir(), 'visittrack-ocr-models'),
     logger: () => {},
+    errorHandler: () => {},
   })
   try {
     const result = await worker.recognize(pngBuffer, {}, { tsv: true })
@@ -990,8 +991,13 @@ async function extractPdf(buffer: Buffer): Promise<ExtractedSheet[]> {
     pdfjs.GlobalWorkerOptions.workerSrc = workerPath
   }
 
+  const wasmUrl = pathToFileURL(path.join(process.cwd(), 'node_modules/pdfjs-dist/wasm/')).href
+  const standardFontDataUrl = pathToFileURL(path.join(process.cwd(), 'node_modules/pdfjs-dist/standard_fonts/')).href
+
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(buffer),
+    wasmUrl,
+    standardFontDataUrl,
     useSystemFonts: true,
     disableFontFace: true,
     verbosity: 0,

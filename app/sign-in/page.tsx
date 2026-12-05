@@ -36,7 +36,7 @@ export default async function SignInPage({
         )}
         {sp.verified === '1' && <p className="auth-success" role="status">{AUTH_MESSAGES.verifiedSignIn}</p>}
         {googleError && <p className="auth-error" role="alert">{googleError}</p>}
-        <AuthForm mode="sign-in" googleEnabled={googleSignInEnabled} />
+        <AuthForm mode="sign-in" googleEnabled={googleSignInEnabled()} />
         <p className="auth-switch">
           New to TrackzySoft? <Link href="/sign-up">Create a free account</Link>
         </p>

@@ -24,9 +24,9 @@ try {
   const clients = await Promise.all(demos.map(async (demo) => {
     const passwordHash = await hash(demo.password, 12)
     const { rows } = await pool.query(
-      `INSERT INTO visittrack_users (email, name, password_hash, role, must_change_password, daily_target, streak_days, trial_days_left)
-       VALUES ($1, $2, $3, $4::visittrack_role, $5, 4, 5, 60)
-       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = TRUE, updated_at = now()
+      `INSERT INTO visittrack_users (email, name, password_hash, role, must_change_password, email_verified_at, daily_target, streak_days, trial_days_left)
+       VALUES ($1, $2, $3, $4::visittrack_role, $5, now(), 4, 5, 60)
+       ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = TRUE, email_verified_at = COALESCE(visittrack_users.email_verified_at, now()), updated_at = now()
        RETURNING id, email`,
       [demo.email, demo.name, passwordHash, demo.role, Boolean(demo.mustChangePassword)],
     )

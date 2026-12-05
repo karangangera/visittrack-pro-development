@@ -38,8 +38,8 @@ export default async function ConvertPage() {
         planName: dashboard.subscription.planName,
         unreadNotifications: dashboard.unreadNotifications,
       }}
-      title="Convert to Excel"
-      subtitle="Upload images, PDFs, Word docs, CSV, or spreadsheets and download clean .xlsx files directly."
+      title="Convert to Excel & TallyPrime"
+      subtitle="AI accounting document understanding, validation & official TallyPrime Excel generation, plus raw table extraction."
     >
       <ConvertView
         hasAccess={hasAccess}
@@ -47,6 +47,7 @@ export default async function ConvertPage() {
         initialUsed={usage.conversionsThisMonth}
         limit={policy?.limitValue ?? null}
         maxUploadMb={maxUploadMb}
+        companyName={actor.companyName || dashboard.user.name || ''}
         canUse={canPerform(actor, 'convert.use')}
         canDownload={canPerform(actor, 'convert.download')}
       />

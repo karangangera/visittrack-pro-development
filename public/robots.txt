@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://trackzysoft.vercel.app/sitemap.xml

@@ -429,3 +429,51 @@ export const workspaceAuditLogs = pgTable('visittrack_workspace_audit_logs', {
 }, (table) => [
   index('visittrack_workspace_audit_tenant_created').on(table.tenantId, table.createdAt),
 ])
+
+export const tallyLedgerMappings = pgTable('visittrack_tally_ledger_mappings', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tenantId: uuid('tenant_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  mappingKind: text('mapping_kind').notNull(), // PARTY | TAX | SALES | PURCHASE | EXPENSE | BANK | STOCK_ITEM | UNIT | VOUCHER_RULE
+  sourceKey: text('source_key').notNull(), // normalized party/narration/tax/item token
+  sourceDisplay: text('source_display').notNull(),
+  targetLedgerName: text('target_ledger_name').notNull(),
+  tallyGroupName: text('tally_group_name'),
+  voucherTypeHint: text('voucher_type_hint'),
+  gstin: text('gstin'),
+  hsnSac: text('hsn_sac'),
+  confirmCount: integer('confirm_count').notNull().default(1),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('visittrack_tally_mapping_tenant_kind_key').on(table.tenantId, table.mappingKind, table.sourceKey),
+  index('visittrack_tally_mapping_tenant_used').on(table.tenantId, table.lastUsedAt),
+])
+
+export const tallyCorrectionLogs = pgTable('visittrack_tally_correction_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tenantId: uuid('tenant_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  documentCategory: text('document_category').notNull(),
+  correctedCategory: text('corrected_category'),
+  layoutSignature: text('layout_signature').notNull(),
+  fieldCorrectionsJson: text('field_corrections_json').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index('visittrack_tally_corrections_tenant').on(table.tenantId, table.createdAt),
+])
+
+export const tallyVoucherFingerprints = pgTable('visittrack_tally_voucher_fingerprints', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  tenantId: uuid('tenant_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  fingerprintHash: text('fingerprint_hash').notNull(),
+  voucherType: text('voucher_type').notNull(),
+  partyName: text('party_name').notNull(),
+  voucherNumber: text('voucher_number').notNull(),
+  voucherDate: text('voucher_date').notNull(),
+  grandTotal: text('grand_total').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('visittrack_tally_fp_tenant_hash').on(table.tenantId, table.fingerprintHash),
+  index('visittrack_tally_fp_tenant_created').on(table.tenantId, table.createdAt),
+])

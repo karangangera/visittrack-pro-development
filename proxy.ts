@@ -6,6 +6,9 @@ const PUBLIC_PATHS = new Set([
   '/sign-up',
   '/forgot-password',
   '/reset-password',
+  '/sitemap.xml',
+  '/robots.txt',
+  '/googled9330869350a0aa6.html',
 ])
 
 function isPublicPath(pathname: string) {
@@ -13,6 +16,7 @@ function isPublicPath(pathname: string) {
   if (pathname.startsWith('/api/auth')) return true
   if (pathname === '/api/payments/webhook') return true
   if (pathname.startsWith('/_next')) return true
+  if (/^\/google[a-z0-9]+\.html$/i.test(pathname)) return true
   if (
     pathname.startsWith('/favicon') ||
     pathname.startsWith('/assets/') ||
@@ -22,6 +26,8 @@ function isPublicPath(pathname: string) {
     pathname.endsWith('.svg') ||
     pathname.endsWith('.jpg') ||
     pathname.endsWith('.ico') ||
+    pathname.endsWith('.xml') ||
+    pathname.endsWith('.txt') ||
     pathname.endsWith('.webmanifest')
   ) {
     return true
@@ -79,5 +85,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|sitemap\\.xml|robots\\.txt).*)'],
 }

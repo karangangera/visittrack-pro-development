@@ -1,4 +1,5 @@
 const LOCALHOST_RE = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i
+export const DEFAULT_PRODUCTION_URL = 'https://trackzysoft.vercel.app'
 
 export function isLocalhostUrl(url: string | undefined | null): boolean {
   return Boolean(url && LOCALHOST_RE.test(url.trim()))
@@ -48,5 +49,33 @@ export function getAppBaseUrl(requestHeaders?: { get(name: string): string | nul
       return `${proto}://${host}`.replace(/\/$/, '')
     }
   }
-  return 'http://localhost:3000'
+  return DEFAULT_PRODUCTION_URL
+}
+
+/**
+ * Resolves the canonical public URL for sitemap.xml, robots.txt, and SEO metadata.
+ * Never returns localhost or 127.0.0.1 so local builds/commits never leak local URLs.
+ */
+export function getPublicSiteUrl(requestHeaders?: { get(name: string): string | null }): string {
+  if (requestHeaders) {
+    const fwdHost = requestHeaders.get('x-forwarded-host')?.split(',')[0]?.trim()
+    const host = fwdHost || requestHeaders.get('host')?.split(',')[0]?.trim()
+    const proto = requestHeaders.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https'
+    if (host && !isLocalhostUrl(`https://${host}`)) {
+      return `${proto}://${host}`.replace(/\/$/, '')
+    }
+  }
+  const candidates = [
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined,
+    process.env.NEXT_PUBLIC_APP_URL,
+    process.env.AUTH_URL,
+    process.env.NEXTAUTH_URL,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+  ]
+  for (const cand of candidates) {
+    const clean = cand?.trim().replace(/\/$/, '')
+    if (!clean || isLocalhostUrl(clean)) continue
+    return clean
+  }
+  return DEFAULT_PRODUCTION_URL
 }

@@ -4,7 +4,7 @@ import Google from 'next-auth/providers/google'
 import { headers } from 'next/headers'
 import { compare } from 'bcryptjs'
 import { eq } from 'drizzle-orm'
-import { isHostedEnvironment, sanitizeHostedAuthUrlEnv } from '@/lib/app-url'
+import { isHostedEnvironment, isLocalhostUrl, sanitizeHostedAuthUrlEnv } from '@/lib/app-url'
 import { db } from '@/lib/db'
 import { loginHistory, users } from '@/lib/db/schema'
 import { normalizeEmail } from '@/lib/auth/email-address'
@@ -27,7 +27,15 @@ const cookieOptions = {
   secure: isHttps,
 }
 
-export const googleSignInEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET)
+function getGoogleCredentials() {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.AUTH_GOOGLE_ID || '').trim()
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || process.env.AUTH_GOOGLE_SECRET || '').trim()
+  return { clientId, clientSecret, configured: Boolean(clientId && clientSecret) }
+}
+
+export function googleSignInEnabled(): boolean {
+  return getGoogleCredentials().configured
+}
 
 const LOGIN_WINDOW_MS = 15 * 60_000
 
@@ -47,11 +55,13 @@ async function resolveTenant(user: { teamOwnerId: string | null }) {
   return { tenantOwnerId: parent.id, teamPermissionVersion: parent.teamPermissionVersion }
 }
 
-export const { handlers, auth, signIn, signOut } = NextAuth({
-  secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
-  trustHost: true,
-  useSecureCookies: isHttps,
-  cookies: {
+export const { handlers, auth, signIn, signOut } = NextAuth(() => {
+  const google = getGoogleCredentials()
+  return {
+    secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
+    trustHost: true,
+    useSecureCookies: isHttps,
+    cookies: {
     sessionToken: {
       name: isHttps ? '__Secure-authjs.session-token' : 'authjs.session-token',
       options: cookieOptions,
@@ -107,11 +117,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
       },
     }),
-    ...(googleSignInEnabled
+    ...(google.configured
       ? [
           Google({
-            clientId: process.env.AUTH_GOOGLE_ID,
-            clientSecret: process.env.AUTH_GOOGLE_SECRET,
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
             authorization: { params: { prompt: 'select_account' } },
           }),
         ]
@@ -210,6 +220,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return token
     },
+    async redirect({ url, baseUrl }) {
+      const safeBase = isHostedEnvironment() && isLocalhostUrl(baseUrl) ? 'https://trackzysoft.vercel.app' : baseUrl
+      if (url.startsWith('/')) return `${safeBase}${url}`
+      if (!isLocalhostUrl(safeBase) && isLocalhostUrl(url)) return safeBase
+      try {
+        const parsed = new URL(url)
+        if (parsed.origin === safeBase) return url
+      } catch {
+        // fallback to safeBase
+      }
+      return safeBase
+    },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = String(token.id)
@@ -224,4 +246,5 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       return session
     },
   },
+  }
 })
