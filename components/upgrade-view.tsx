@@ -51,12 +51,16 @@ export default function UpgradeView({
   subscriptionStatus,
   daysRemaining,
   razorpayConfigured,
+  customer,
+  whatsappNumber,
 }: {
   plans: PlanCardData[]
   currentPlanCode: string
   subscriptionStatus: string
   daysRemaining: number
   razorpayConfigured: boolean
+  customer: { name: string; email: string }
+  whatsappNumber: string
 }) {
   const router = useRouter()
   const [billingCycle, setBillingCycle] = useState<'MONTHLY' | 'YEARLY'>('MONTHLY')
@@ -221,7 +225,7 @@ export default function UpgradeView({
 
       {!razorpayConfigured && (
         <div className="subscription-notice" role="status">
-          {icon('info')} Online checkout is currently in setup mode. Payments will activate automatically once Razorpay keys are enabled by the administrator.
+          {icon('info')} Razorpay is currently unavailable. You can request a manual payment via WhatsApp.
         </div>
       )}
       {error && (
@@ -345,19 +349,25 @@ export default function UpgradeView({
                 ))}
               </ul>
               {isPaid ? (
+                <div style={{ display: 'grid', gap: '8px' }}>
+                <a className="primary-button" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(['Hello TrackzySoft Team, I would like to purchase or upgrade my plan.', `Name: ${customer.name}`, `Email: ${customer.email}`, `Current plan: ${currentPlanCode}`, `Selected plan: ${plan.name} (${plan.code})`, `Billing cycle: ${billingCycle}`, `Quoted amount: INR ${discounted}`, `Coupon: ${appliedCoupon?.planCode === plan.code ? appliedCoupon.code : 'None'}`, 'Please confirm the price and payment instructions. Activate my plan after verifying payment.'].join('\n'))}`}>
+                  {icon('chat')} Pay via WhatsApp
+                </a>
                 <button
                   type="button"
                   className="primary-button"
-                  disabled={payingPlan === plan.code}
+                  disabled={!razorpayConfigured || payingPlan === plan.code}
                   onClick={() => void handleCheckout(plan)}
                 >
                   {icon('payments')}{' '}
-                  {payingPlan === plan.code
+                  {!razorpayConfigured ? 'Razorpay unavailable' : payingPlan === plan.code
                     ? 'Starting checkout…'
                     : isCurrent
-                      ? `Renew ${plan.name} (Rs ${discounted})`
-                      : `Pay Rs ${discounted} & Upgrade`}
+                      ? `Pay via Razorpay — Renew (Rs ${discounted})`
+                      : `Pay via Razorpay (Rs ${discounted})`}
                 </button>
+                <small>WhatsApp payments require manual verification and activation.</small>
+                </div>
               ) : (
                 <div className="plan-trial-note">
                   {isCurrent ? 'Your active free trial plan' : 'Included automatically on signup'}
