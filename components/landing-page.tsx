@@ -90,7 +90,7 @@ export default function LandingPage({
         <div className="landing-hero-grid">
           <div>
             <span className="landing-badge">{icon('verified')} FIELD OPERATIONS &amp; EXCEL AUTOMATION PLATFORM</span>
-            <h1>Account for every client visit, field hour, and document workflow.</h1>
+            <h1>TrackzySoft — Account for every client visit, field hour, and document workflow.</h1>
             <p className="landing-hero-sub">
               TrackzySoft unifies live punch-in/out timers, proof-of-visit photo capture, territory reports, follow-up reminders, and an accurate multi-table PDF &amp; OCR Excel converter in one fast workspace.
             </p>
