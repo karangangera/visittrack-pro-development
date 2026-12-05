@@ -17,6 +17,18 @@ export const revalidate = 0
 
 export const metadata: Metadata = { alternates: { canonical: '/' } }
 
+const websiteStructuredData = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${getSiteUrl()}/#website`,
+    name: 'TrackzySoft',
+    alternateName: 'Trackzy',
+    publisher: { '@id': `${getSiteUrl()}/#organization` },
+    url: `${getSiteUrl()}/`,
+    description: 'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+    inLanguage: 'en-IN',
+  }
+
 export default async function HomePage() {
   const session = await auth()
   if (!session?.user?.id) {
@@ -82,7 +94,7 @@ export default async function HomePage() {
   }
     return (
       <>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareStructuredData).replace(/</g, '\\u003c') }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([websiteStructuredData, softwareStructuredData]).replace(/</g, '\\u003c') }} />
         <LandingPage plans={planCards} supportEmail={supportEmail || undefined} />
       </>
     )
