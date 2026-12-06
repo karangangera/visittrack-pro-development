@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHmac } from 'node:crypto'
 import fs from 'node:fs'
+import net from 'node:net'
 import path from 'node:path'
 import { hash } from 'bcryptjs'
 import EmbeddedPostgres from 'embedded-postgres'
@@ -12,10 +13,59 @@ const ROOT = process.cwd()
 const TEST_PG_DIR = path.join(ROOT, '.pgdata-del-e2e')
 const TEST_PG_PORT = 5448
 const TEST_HTTP_PORT = 3205
+const TEST_SMTP_PORT = 2525
 const BASE_URL = `http://127.0.0.1:${TEST_HTTP_PORT}`
 const DB_URL = `postgresql://postgres:postgres@127.0.0.1:${TEST_PG_PORT}/visittrack`
 const AUTH_SECRET = 'deletion-browser-e2e-secret-min-32-chars'
 const WEBHOOK_SECRET = 'razorpay-webhook-e2e-secret'
+
+function startMockSmtpServer(port) {
+  const receivedBodies = []
+  const server = net.createServer((socket) => {
+    let inData = false
+    let bodyBuf = ''
+    let lineBuf = ''
+    socket.write('220 localhost ESMTP MockSMTP\r\n')
+    socket.on('data', (chunk) => {
+      lineBuf += chunk.toString('utf8')
+      let idx
+      while ((idx = lineBuf.indexOf('\n')) !== -1) {
+        const line = lineBuf.slice(0, idx + 1)
+        lineBuf = lineBuf.slice(idx + 1)
+        const trimmed = line.replace(/\r?\n$/, '')
+        if (inData) {
+          if (trimmed === '.') {
+            inData = false
+            receivedBodies.push(bodyBuf)
+            bodyBuf = ''
+            socket.write('250 2.0.0 OK\r\n')
+          } else {
+            bodyBuf += line
+          }
+        } else if (/^EHLO|^HELO/i.test(trimmed)) {
+          socket.write('250-localhost\r\n250 AUTH PLAIN LOGIN\r\n')
+        } else if (/^AUTH PLAIN/i.test(trimmed)) {
+          socket.write('235 2.7.0 Authentication successful\r\n')
+        } else if (/^AUTH LOGIN/i.test(trimmed)) {
+          socket.write('334 VXNlcm5hbWU6\r\n')
+        } else if (/^MAIL FROM|^RCPT TO|^RSET|^NOOP/i.test(trimmed)) {
+          socket.write('250 2.1.0 OK\r\n')
+        } else if (/^DATA$/i.test(trimmed)) {
+          inData = true
+          socket.write('354 Start mail input\r\n')
+        } else if (/^QUIT$/i.test(trimmed)) {
+          socket.write('221 Bye\r\n')
+          socket.end()
+        } else {
+          socket.write('334 UGFzc3dvcmQ6\r\n')
+        }
+      }
+    })
+  })
+  return new Promise((resolve) => {
+    server.listen(port, '127.0.0.1', () => resolve({ server, receivedBodies }))
+  })
+}
 
 function waitForUrl(url, timeoutMs = 45_000) {
   const start = Date.now()
@@ -68,6 +118,7 @@ async function main() {
 
   let serverProc
   let browser
+  let smtpServer
   const pool = new Pool({ connectionString: DB_URL })
 
   try {
@@ -124,6 +175,9 @@ async function main() {
       [parentAId],
     )
 
+    const smtp = await startMockSmtpServer(TEST_SMTP_PORT)
+    smtpServer = smtp.server
+
     serverProc = spawn(
       process.execPath,
       [path.join(ROOT, 'node_modules/next/dist/bin/next'), 'start', '-p', String(TEST_HTTP_PORT), '-H', '127.0.0.1'],
@@ -134,7 +188,12 @@ async function main() {
           DATABASE_URL: DB_URL,
           AUTH_SECRET,
           RAZORPAY_WEBHOOK_SECRET: WEBHOOK_SECRET,
-          SMTP_HOST: '',
+          SMTP_HOST: '127.0.0.1',
+          SMTP_PORT: String(TEST_SMTP_PORT),
+          SMTP_SECURE: 'false',
+          SMTP_USER: 'test-smtp',
+          SMTP_PASS: 'test-smtp-pass',
+          SMTP_FROM: 'no-reply@trackzysoft.test',
           NODE_ENV: 'production',
         },
         stdio: 'pipe',
@@ -241,18 +300,12 @@ async function main() {
     await pageA.click('button.auth-submit')
     await pageA.waitForSelector('input[inputmode="numeric"]', { timeout: 20_000 })
 
-    // Retrieve pending registration ID and set a known OTP hash for verification without external SMTP
-    const { rows: pendingRows } = await pool.query(
-      `SELECT id FROM visittrack_pending_registrations WHERE email = 'e2e.parent.a@gmail.com' LIMIT 1`,
-    )
-    assert.equal(pendingRows.length, 1, 'Pending registration must exist cleanly after re-signup')
-    const pendingId = pendingRows[0].id
-    const knownCode = '654321'
-    const codeHash = createHmac('sha256', AUTH_SECRET).update(`email-otp:${pendingId}:${knownCode}`).digest('hex')
-    await pool.query(
-      `UPDATE visittrack_email_verification_codes SET code_hash = $1 WHERE pending_registration_id = $2`,
-      [codeHash, pendingId],
-    )
+    // Extract the actual 6-digit OTP code delivered through our local loopback SMTP mock
+    const otpMail = smtp.receivedBodies.findLast((body) => body.includes('verification code is'))
+    assert.ok(otpMail, 'Verification OTP email must be delivered via SMTP')
+    const otpMatch = otpMail.match(/verification code is (\d{6})/)
+    assert.ok(otpMatch, '6-digit verification code must appear in delivered email')
+    const knownCode = otpMatch[1]
 
     await pageA.fill('input[inputmode="numeric"]', knownCode)
     await pageA.click('button:has-text("Verify email")')
@@ -300,6 +353,7 @@ async function main() {
     console.log('\nALL 7 BROWSER & API ACCOUNT DELETION E2E TESTS PASSED!')
   } finally {
     await browser?.close().catch(() => {})
+    smtpServer?.close()
     if (serverProc) serverProc.kill()
     await pool.end().catch(() => {})
     await pg.stop().catch(() => {})
