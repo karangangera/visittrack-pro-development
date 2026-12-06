@@ -429,6 +429,8 @@ export async function getAdminPaymentsData() {
       id: payments.id,
       userName: users.name,
       userEmail: users.email,
+      retainedPayerLabel: payments.retainedPayerLabel,
+      deletedAccountRef: payments.deletedAccountRef,
       planName: plans.name,
       billingCycle: payments.billingCycle,
       amountInr: payments.amountInr,
@@ -442,12 +444,18 @@ export async function getAdminPaymentsData() {
       createdAt: payments.createdAt,
     })
     .from(payments)
-    .innerJoin(users, eq(users.id, payments.userId))
+    .leftJoin(users, eq(users.id, payments.userId))
     .leftJoin(plans, eq(plans.id, payments.planId))
     .orderBy(desc(payments.createdAt))
     .limit(200)
 
-  return rows.map((r) => ({ ...r, planName: r.planName || 'Plan', createdAt: r.createdAt.toISOString() }))
+  return rows.map((r) => ({
+    ...r,
+    userName: r.userName || r.retainedPayerLabel || 'Deleted Account',
+    userEmail: r.userEmail || r.deletedAccountRef || 'redacted',
+    planName: r.planName || 'Plan',
+    createdAt: r.createdAt.toISOString(),
+  }))
 }
 
 export async function getAdminCouponsData() {

@@ -17,6 +17,7 @@ import {
   isOtpMatch,
 } from '@/lib/auth/otp'
 import { insertTrialAccount, isUniqueViolation, loadTrialSettings } from '@/lib/auth/accounts'
+import { purgeLegacySoftDeletedUserIfPresent } from '@/lib/account-deletion'
 import {
   clearFlowCookie,
   deliverVerificationCode,
@@ -63,6 +64,8 @@ export async function startRegistration(input: RegistrationInput): Promise<SendC
   const domainCheck = await checkEmailDomain(getEmailDomain(email))
   if (domainCheck === 'NOT_DELIVERABLE') return { ok: false, error: AUTH_MESSAGES.invalidEmailDomain }
   if (domainCheck === 'LOOKUP_FAILED') return { ok: false, error: AUTH_MESSAGES.deliveryFailed }
+
+  await purgeLegacySoftDeletedUserIfPresent({ email })
 
   // The response is identical whether or not the email already has an account, so registration cannot be used to probe for accounts.
   const [existingUser] = await db.select({ name: users.name }).from(users).where(eq(users.email, email)).limit(1)
@@ -161,7 +164,7 @@ export async function verifyRegistrationCode(input: { code: string }): Promise<{
 
   const trial = await loadTrialSettings()
   const now = new Date()
-  let outcome: { error: string } | { verified: true; name: string; email: string }
+  let outcome: { error: string } | { verified: true; name: string; email: string; trialGranted: boolean }
   try {
     outcome = await db.transaction(async (tx) => {
       const [pending] = await tx
@@ -210,7 +213,7 @@ export async function verifyRegistrationCode(input: { code: string }): Promise<{
         return { error: AUTH_MESSAGES.emailAlreadyRegistered }
       }
 
-      await insertTrialAccount(
+      const created = await insertTrialAccount(
         tx,
         {
           name: pending.name,
@@ -222,7 +225,7 @@ export async function verifyRegistrationCode(input: { code: string }): Promise<{
         trial,
       )
       await tx.delete(pendingRegistrations).where(eq(pendingRegistrations.id, pending.id))
-      return { verified: true as const, name: pending.name, email: pending.email }
+      return { verified: true as const, name: pending.name, email: pending.email, trialGranted: created.trialGranted }
     })
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: AUTH_MESSAGES.emailAlreadyRegistered }
@@ -231,7 +234,7 @@ export async function verifyRegistrationCode(input: { code: string }): Promise<{
 
   if ('error' in outcome) return { ok: false, error: outcome.error }
   await clearFlowCookie()
-  await sendWelcomeEmail(outcome.email, outcome.name, trial.trialDays)
+  await sendWelcomeEmail(outcome.email, outcome.name, outcome.trialGranted ? trial.trialDays : 0)
   return { ok: true }
 }
 

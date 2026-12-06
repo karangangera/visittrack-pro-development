@@ -1,6 +1,7 @@
 import type { DefaultSession } from 'next-auth'
 declare module 'next-auth' {
   interface Session {
+    authTime?: number
     user: {
       id: string
       role: 'FIELD_REP' | 'SUB_ADMIN' | 'SUPER_ADMIN'
@@ -23,5 +24,6 @@ declare module 'next-auth/jwt' {
     passwordFingerprint: string
     tenantOwnerId?: string | null
     teamPermissionVersion?: number
+    authTime?: number
   }
 }

@@ -581,7 +581,7 @@ export async function adminSendPaymentReminder(paymentId: string) {
     .innerJoin(users, eq(users.id, payments.userId))
     .where(eq(payments.id, paymentId))
     .limit(1)
-  if (!pay) throw new Error('Payment not found.')
+  if (!pay || !pay.userId) throw new Error('Payment user no longer exists.')
   await sendEmail({
     to: pay.email,
     subject: 'Complete your TrackzySoft upgrade payment',

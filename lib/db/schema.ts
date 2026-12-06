@@ -194,7 +194,9 @@ export const coupons = pgTable('visittrack_coupons', {
 
 export const payments = pgTable('visittrack_payments', {
   id: uuid('id').defaultRandom().primaryKey(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  deletedAccountRef: text('deleted_account_ref'),
+  retainedPayerLabel: text('retained_payer_label'),
   planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
   couponId: uuid('coupon_id').references(() => coupons.id, { onDelete: 'set null' }),
   billingCycle: text('billing_cycle').notNull().default('MONTHLY'),
@@ -477,3 +479,15 @@ export const tallyVoucherFingerprints = pgTable('visittrack_tally_voucher_finger
   uniqueIndex('visittrack_tally_fp_tenant_hash').on(table.tenantId, table.fingerprintHash),
   index('visittrack_tally_fp_tenant_created').on(table.tenantId, table.createdAt),
 ])
+
+export const trialEligibility = pgTable('visittrack_trial_eligibility', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  emailHash: text('email_hash').notNull().unique(),
+  googleSubHash: text('google_sub_hash').unique(),
+  trialConsumedAt: timestamp('trial_consumed_at', { withTimezone: true }),
+  deletionCount: integer('deletion_count').notNull().default(0),
+  lastDeletedAt: timestamp('last_deleted_at', { withTimezone: true }),
+  lastDeletedScope: text('last_deleted_scope'), // 'PARENT' | 'TEAM_MEMBER'
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { plans, subscriptions, users } from '@/lib/db/schema'
+import { hasConsumedTrial, recordTrialGranted } from '@/lib/auth/trial-eligibility'
 import { getSettingNumber } from '@/lib/plans'
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -24,6 +25,13 @@ export async function loadTrialSettings(): Promise<TrialSettings> {
 }
 
 export async function insertTrialAccount(executor: DbExecutor, account: NewAccount, trial: TrialSettings) {
+  const now = new Date()
+  const trialPreviouslyUsed = await hasConsumedTrial(executor, {
+    email: account.email,
+    googleSub: account.googleSub,
+  })
+  const grantTrial = !trialPreviouslyUsed
+
   const [user] = await executor
     .insert(users)
     .values({
@@ -33,17 +41,29 @@ export async function insertTrialAccount(executor: DbExecutor, account: NewAccou
       passwordHash: account.passwordHash,
       googleSub: account.googleSub ?? null,
       emailVerifiedAt: account.emailVerifiedAt,
-      trialDaysLeft: trial.trialDays,
+      trialDaysLeft: grantTrial ? trial.trialDays : 0,
     })
     .returning({ id: users.id, name: users.name, email: users.email })
+
   await executor.insert(subscriptions).values({
     userId: user.id,
-    planId: trial.trialPlanId,
-    status: 'TRIAL',
-    billingCycle: 'TRIAL',
-    expiryDate: new Date(Date.now() + trial.trialDays * 86_400_000),
+    planId: grantTrial ? trial.trialPlanId : null,
+    status: grantTrial ? 'TRIAL' : 'EXPIRED',
+    billingCycle: grantTrial ? 'TRIAL' : 'NONE',
+    autoRenew: false,
+    trialStart: now,
+    expiryDate: grantTrial ? new Date(now.getTime() + trial.trialDays * 86_400_000) : new Date(0),
   })
-  return user
+
+  if (grantTrial) {
+    await recordTrialGranted(executor, {
+      email: account.email,
+      googleSub: account.googleSub,
+      now,
+    })
+  }
+
+  return { ...user, trialGranted: grantTrial }
 }
 
 export function isUniqueViolation(error: unknown): boolean {

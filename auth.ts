@@ -162,6 +162,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         token.passwordFingerprint = linked.passwordHash.slice(0, 16)
         token.tenantOwnerId = tenant.tenantOwnerId
         token.teamPermissionVersion = tenant.teamPermissionVersion
+        token.authTime = Date.now()
         await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, linked.id))
         return token
       }
@@ -172,6 +173,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
         token.passwordFingerprint = user.passwordFingerprint
         token.tenantOwnerId = user.tenantOwnerId ?? null
         token.teamPermissionVersion = user.teamPermissionVersion ?? 0
+        token.authTime = Date.now()
       } else if (token.id) {
         if (!token.passwordFingerprint) return null
         const [current] = await db
@@ -239,6 +241,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
       return safeBase
     },
     async session({ session, token }) {
+      session.authTime = typeof token.authTime === 'number' ? token.authTime : undefined
       if (session.user) {
         session.user.id = String(token.id)
         session.user.tenantOwnerId = typeof token.tenantOwnerId === 'string' ? token.tenantOwnerId : null

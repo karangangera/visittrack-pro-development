@@ -28,6 +28,15 @@ export type ProfileUser = {
   bio: string | null
   role: string
   createdAt: string
+  isParent?: boolean
+  isGoogleAccount?: boolean
+  googleEnabled?: boolean
+  recentAuthValid?: boolean
+  workspaceStats?: {
+    teamMembers: number
+    companies: number
+    visits: number
+  }
 }
 
 const icon = (name: string) => (
@@ -45,9 +54,16 @@ export default function ProfileView({
 }) {
   const router = useRouter()
   const changePwdSectionRef = useRef<HTMLFormElement>(null)
+  const deleteSectionRef = useRef<HTMLElement>(null)
   const currentPwdInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    if (typeof window !== 'undefined' && (window.location.hash === '#delete-account' || window.location.search.includes('reauth=delete'))) {
+      const timer = window.setTimeout(() => {
+        deleteSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }, 120)
+      return () => window.clearTimeout(timer)
+    }
     const wantsPwd =
       initialTab === 'password' ||
       (typeof window !== 'undefined' &&
@@ -89,10 +105,18 @@ export default function ProfileView({
   const [savingPwd, setSavingPwd] = useState(false)
 
   // Delete account state
+  const isParent = initialUser.isParent !== false
+  const isGoogleAccount = Boolean(initialUser.isGoogleAccount)
+  const recentAuthValid = Boolean(initialUser.recentAuthValid)
+  const workspaceStats = initialUser.workspaceStats ?? { teamMembers: 0, companies: 0, visits: 0 }
+
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deletePassword, setDeletePassword] = useState('')
+  const [deleteEmailConfirm, setDeleteEmailConfirm] = useState('')
   const [deleteReason, setDeleteReason] = useState('')
   const [deleteErr, setDeleteErr] = useState('')
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [reauthing, setReauthing] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   const countries = getCountries()
@@ -182,20 +206,61 @@ export default function ProfileView({
     }
   }
 
-  async function handleDeleteAccount(e: React.FormEvent) {
+  function handleOpenDeleteDialog(e: React.FormEvent) {
     e.preventDefault()
+    setDeleteErr('')
+    if (deleteConfirm.trim() !== 'DELETE') {
+      setDeleteErr('Type DELETE in capital letters to confirm permanent deletion.')
+      return
+    }
+    if (isGoogleAccount) {
+      if (!recentAuthValid) {
+        setDeleteErr('Please verify your identity with Google first so we know this session is recent.')
+        return
+      }
+      if (deleteEmailConfirm.trim().toLowerCase() !== initialUser.email.trim().toLowerCase()) {
+        setDeleteErr('Enter your exact Google account email address to continue.')
+        return
+      }
+    } else if (!deletePassword) {
+      setDeleteErr('Please enter your current password to verify your identity.')
+      return
+    }
+    setShowDeleteModal(true)
+  }
+
+  async function handleGoogleReauth() {
+    setDeleteErr('')
+    setReauthing(true)
+    try {
+      await signIn('google', { callbackUrl: '/profile?reauth=delete#delete-account' })
+    } catch {
+      setDeleteErr('Could not start Google verification. Please try again.')
+      setReauthing(false)
+    }
+  }
+
+  async function confirmPermanentDelete() {
     setDeleteErr('')
     setDeleting(true)
     try {
       const res = await deleteOwnAccount({
         confirmationText: deleteConfirm,
         password: deletePassword,
+        confirmEmail: deleteEmailConfirm,
         reason: deleteReason,
       })
       if (res.error) {
+        setShowDeleteModal(false)
         setDeleteErr(res.error)
         setDeleting(false)
         return
+      }
+      try {
+        window.localStorage.removeItem('tz_sidebar_collapsed')
+        window.localStorage.removeItem('tz_admin_sidebar_collapsed')
+      } catch {
+        // Ignore storage failures
       }
       try {
         await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'manual' })
@@ -204,6 +269,7 @@ export default function ProfileView({
       }
       window.location.replace('/sign-in?deleted=1')
     } catch (err) {
+      setShowDeleteModal(false)
       setDeleteErr(err instanceof Error ? err.message : 'Could not delete account.')
       setDeleting(false)
     }
@@ -376,117 +442,249 @@ export default function ProfileView({
         </div>
       </form>
 
-      <form
-        id="change-password"
-        ref={changePwdSectionRef}
-        className={`section-card ${initialTab === 'password' ? 'section-highlight' : ''}`}
-        onSubmit={handleChangePassword}
-      >
-        <div className="section-card-head">
-          <div>
-            <h2>Change Password</h2>
-            <p>Must be 10+ characters with uppercase, lowercase, number, and special symbol.</p>
+      {isGoogleAccount ? (
+        <section id="change-password" className="section-card">
+          <div className="section-card-head">
+            <div>
+              <h2>Authentication Method</h2>
+              <p>This account signs in through Google OAuth and does not use a separate TrackzySoft password.</p>
+            </div>
           </div>
-          <button type="submit" className="primary-button" disabled={savingPwd}>
-            {icon('key')} {savingPwd ? 'Updating…' : 'Update password'}
-          </button>
-        </div>
-        {pwdErr && (
-          <div className="action-error" role="alert">
-            {icon('error')} <span>{pwdErr}</span>
+        </section>
+      ) : (
+        <form
+          id="change-password"
+          ref={changePwdSectionRef}
+          className={`section-card ${initialTab === 'password' ? 'section-highlight' : ''}`}
+          onSubmit={handleChangePassword}
+        >
+          <div className="section-card-head">
+            <div>
+              <h2>Change Password</h2>
+              <p>Must be 10+ characters with uppercase, lowercase, number, and special symbol.</p>
+            </div>
+            <button type="submit" className="primary-button" disabled={savingPwd}>
+              {icon('key')} {savingPwd ? 'Updating…' : 'Update password'}
+            </button>
           </div>
-        )}
-        {pwdMsg && (
-          <div className="auth-success" role="status">
-            {icon('check')} <span>{pwdMsg}</span>
+          {pwdErr && (
+            <div className="action-error" role="alert">
+              {icon('error')} <span>{pwdErr}</span>
+            </div>
+          )}
+          {pwdMsg && (
+            <div className="auth-success" role="status">
+              {icon('check')} <span>{pwdMsg}</span>
+            </div>
+          )}
+          <div className="profile-grid">
+            <label>
+              <span>Current password <span className="req-star">*</span></span>
+              <PasswordInput
+                ref={currentPwdInputRef}
+                name="currentPassword"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+              />
+            </label>
+            <label>
+              <span>New password <span className="req-star">*</span></span>
+              <PasswordInput
+                name="newPassword"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="10+ chars with symbol"
+              />
+            </label>
+            <label>
+              <span>Confirm new password <span className="req-star">*</span></span>
+              <PasswordInput
+                name="confirmPassword"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+              />
+            </label>
           </div>
-        )}
-        <div className="profile-grid">
-          <label>
-            <span>Current password <span className="req-star">*</span></span>
-            <PasswordInput
-              ref={currentPwdInputRef}
-              name="currentPassword"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-            />
-          </label>
-          <label>
-            <span>New password <span className="req-star">*</span></span>
-            <PasswordInput
-              name="newPassword"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="10+ chars with symbol"
-            />
-          </label>
-          <label>
-            <span>Confirm new password <span className="req-star">*</span></span>
-            <PasswordInput
-              name="confirmPassword"
-              required
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter new password"
-            />
-          </label>
-        </div>
-      </form>
+        </form>
+      )}
 
-      <form className="section-card danger-card" onSubmit={handleDeleteAccount}>
-        <div className="section-card-head">
-          <div>
-            <h2>Delete Account</h2>
+      <section id="delete-account" ref={deleteSectionRef} className="section-card danger-card">
+        <form onSubmit={handleOpenDeleteDialog}>
+          <div className="section-card-head">
+            <div>
+              <h2>Delete Account</h2>
+              <p>
+                {isParent
+                  ? 'Permanently removes your Parent workspace, all Team Members, and associated business data.'
+                  : 'Permanently removes only your personal Team Member account while preserving shared workspace data.'}
+              </p>
+            </div>
+            <button
+              type="submit"
+              className="punch-out"
+              disabled={deleting || deleteConfirm.trim() !== 'DELETE' || (isGoogleAccount ? !recentAuthValid || !deleteEmailConfirm.trim() : !deletePassword)}
+            >
+              {icon('delete_forever')} {deleting ? 'Deleting…' : 'Review & Delete Account'}
+            </button>
+          </div>
+
+          <div className={`delete-scope-box ${isParent ? 'delete-scope-parent' : 'delete-scope-member'}`}>
+            {isParent ? (
+              <>
+                <div className="delete-scope-title">
+                  {icon('warning')}
+                  <strong>
+                    Workspace Owner Warning: Deleting your account will permanently erase your entire workspace and
+                    delete {workspaceStats.teamMembers} Team Member account(s), {workspaceStats.companies} company
+                    record(s), and {workspaceStats.visits} visit record(s).
+                  </strong>
+                </div>
+                <ul className="delete-impact-list">
+                  <li>Parent profile, login credentials, Google association, and active sessions.</li>
+                  <li>All Team Member accounts, permissions, and pending workspace invitations.</li>
+                  <li>Companies, visits, uploaded photos/attachments, follow-ups, reports, and notifications.</li>
+                  <li>Excel Converter logs, saved Tally ledger mappings, and conversion history.</li>
+                  <li>Active subscriptions and auto-renewal (paid GST/tax invoices remain anonymized for legal retention).</li>
+                </ul>
+              </>
+            ) : (
+              <>
+                <div className="delete-scope-title">
+                  {icon('info')}
+                  <strong>
+                    Team Member Scope: Only your personal account and login access will be permanently deleted.
+                  </strong>
+                </div>
+                <ul className="delete-impact-list">
+                  <li>Deletes your personal profile, credentials, Google link, notifications, preferences, and active sessions.</li>
+                  <li>Does NOT delete your Parent owner&apos;s account or other Team Members.</li>
+                  <li>Preserves shared companies, visits, and business audit history in your workspace without keeping your personal details.</li>
+                </ul>
+              </>
+            )}
+          </div>
+
+          {deleteErr && (
+            <div className="action-error" role="alert">
+              {icon('error')} <span>{deleteErr}</span>
+            </div>
+          )}
+
+          {isGoogleAccount && (
+            <div className={`delete-reauth-bar ${recentAuthValid ? 'is-verified' : 'is-stale'}`}>
+              <div>
+                <strong>Google Identity Verification</strong>
+                <span>
+                  {recentAuthValid
+                    ? 'Recent Google sign-in verified (valid for 15 minutes).'
+                    : 'Your session is older than 15 minutes. Verify with Google before deleting your account.'}
+                </span>
+              </div>
+              {!recentAuthValid && initialUser.googleEnabled && (
+                <button type="button" className="map-button" onClick={handleGoogleReauth} disabled={reauthing}>
+                  {reauthing ? 'Redirecting…' : 'Verify with Google'}
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="profile-grid">
+            <label>
+              <span>Type DELETE to confirm <span className="req-star">*</span></span>
+              <input
+                name="confirmationText"
+                required
+                value={deleteConfirm}
+                onChange={(e) => setDeleteConfirm(e.target.value)}
+                placeholder="Type DELETE"
+                autoComplete="off"
+              />
+            </label>
+            {isGoogleAccount ? (
+              <label>
+                <span>Confirm Google email address <span className="req-star">*</span></span>
+                <input
+                  name="confirmEmail"
+                  type="email"
+                  required
+                  value={deleteEmailConfirm}
+                  onChange={(e) => setDeleteEmailConfirm(e.target.value)}
+                  placeholder={initialUser.email}
+                  autoComplete="off"
+                />
+              </label>
+            ) : (
+              <label>
+                <span>Re-enter your password <span className="req-star">*</span></span>
+                <PasswordInput
+                  name="deletePassword"
+                  required
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Enter current password"
+                />
+              </label>
+            )}
+            <label className="full-span">
+              <span>Reason (optional)</span>
+              <input
+                name="deleteReason"
+                maxLength={300}
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Optional feedback for leaving"
+              />
+            </label>
+          </div>
+        </form>
+      </section>
+
+      {showDeleteModal && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal delete-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+            <button
+              type="button"
+              className="modal-close"
+              aria-label="Cancel deletion"
+              onClick={() => !deleting && setShowDeleteModal(false)}
+            >
+              {icon('close')}
+            </button>
+            <div className="modal-symbol delete-modal-symbol">
+              {icon('delete_forever')}
+            </div>
+            <h2 id="delete-modal-title">Confirm Permanent Deletion</h2>
             <p>
-              Soft-deletes your account. Historical data is preserved, your email stays permanently reserved, and you can
-              never log in again.
+              {isParent
+                ? `You are about to permanently delete ${initialUser.email} along with your entire workspace (${workspaceStats.teamMembers} Team Member(s), ${workspaceStats.companies} company record(s), and ${workspaceStats.visits} visit(s)). This action cannot be undone.`
+                : `You are about to permanently delete your Team Member account (${initialUser.email}). Shared workspace records remain with your team owner, and this action cannot be undone.`}
             </p>
+            <div className="delete-modal-actions">
+              <button
+                type="button"
+                className="map-button"
+                disabled={deleting}
+                onClick={() => setShowDeleteModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="punch-out"
+                disabled={deleting}
+                onClick={confirmPermanentDelete}
+              >
+                {icon('delete_forever')} {deleting ? 'Deleting permanently…' : 'Permanently Delete Account'}
+              </button>
+            </div>
           </div>
-          <button type="submit" className="punch-out" disabled={deleting}>
-            {icon('delete_forever')} {deleting ? 'Deleting…' : 'Delete account'}
-          </button>
         </div>
-        {deleteErr && (
-          <div className="action-error" role="alert">
-            {icon('error')} <span>{deleteErr}</span>
-          </div>
-        )}
-        <div className="profile-grid">
-          <label>
-            <span>Type DELETE to confirm <span className="req-star">*</span></span>
-            <input
-              name="confirmationText"
-              required
-              value={deleteConfirm}
-              onChange={(e) => setDeleteConfirm(e.target.value)}
-              placeholder="Type DELETE"
-            />
-          </label>
-          <label>
-            <span>Re-enter your password <span className="req-star">*</span></span>
-            <PasswordInput
-              name="deletePassword"
-              required
-              value={deletePassword}
-              onChange={(e) => setDeletePassword(e.target.value)}
-              placeholder="Enter current password"
-            />
-          </label>
-          <label className="full-span">
-            <span>Reason (optional)</span>
-            <input
-              name="deleteReason"
-              maxLength={300}
-              value={deleteReason}
-              onChange={(e) => setDeleteReason(e.target.value)}
-              placeholder="Optional feedback for leaving"
-            />
-          </label>
-        </div>
-      </form>
+      )}
     </div>
   )
 }

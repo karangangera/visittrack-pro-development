@@ -1,9 +1,11 @@
 'use server'
 
 import { compare, hash } from 'bcryptjs'
-import { and, count, eq, isNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/auth'
+import { getImpersonatedUserId } from '@/lib/admin-rbac'
+import { executeAccountDeletion } from '@/lib/account-deletion'
 import { db } from '@/lib/db'
 import { users } from '@/lib/db/schema'
 import { sendEmail } from '@/lib/email'
@@ -151,46 +153,43 @@ export async function changePassword(input: {
   return { ok: true, email: user.email }
 }
 
-export async function deleteOwnAccount(input: { confirmationText: string; password: string; reason?: string }) {
-  const user = await requireCurrentUser()
-  const confirmationText = cleanText(input.confirmationText, 20)
-  const password = typeof input.password === 'string' ? input.password : ''
-  const reason = cleanText(input.reason, 300)
-
-  if (confirmationText !== 'DELETE') {
-    return { error: 'Type DELETE to confirm account deletion.' }
-  }
-  if (!password || !(await compare(password, user.passwordHash))) {
-    return { error: 'Password verification failed.' }
+export async function deleteOwnAccount(input: {
+  confirmationText: string
+  password?: string
+  confirmEmail?: string
+  reason?: string
+}) {
+  const session = await auth()
+  if (!session?.user?.id) {
+    return { error: 'Please sign in to continue.' }
   }
 
-  if (user.role === 'SUPER_ADMIN') {
-    const [{ total }] = await db
-      .select({ total: count() })
-      .from(users)
-      .where(and(eq(users.role, 'SUPER_ADMIN'), eq(users.isActive, true), isNull(users.deletedAt)))
-    if (total <= 1) {
-      return { error: 'Cannot delete the only active Super Admin account.' }
-    }
+  const impersonatedId = await getImpersonatedUserId()
+  if (impersonatedId && impersonatedId !== session.user.id) {
+    return { error: 'Exit customer impersonation before deleting an account.' }
   }
 
-  const now = new Date()
-  await db
-    .update(users)
-    .set({
-      isActive: false,
-      deletedAt: now,
-      deletedReason: reason || 'User requested account deletion',
-      updatedAt: now,
-    })
-    .where(eq(users.id, user.id))
-
-  await sendEmail({
-    to: user.email,
-    subject: 'Your TrackzySoft account has been deleted',
-    templateKey: 'account_deleted',
-    text: `Hi ${user.name},\n\nYour TrackzySoft account has been deactivated as requested. Your email remains reserved.`,
+  const result = await executeAccountDeletion({
+    actorUserId: session.user.id,
+    confirmationText: cleanText(input.confirmationText, 20),
+    password: typeof input.password === 'string' ? input.password : '',
+    confirmEmail: typeof input.confirmEmail === 'string' ? input.confirmEmail.trim() : '',
+    authTimeMs: session.authTime,
+    reason: cleanText(input.reason, 300),
   })
 
-  return { ok: true }
+  if (!result.ok) {
+    return { error: result.error, code: result.code }
+  }
+
+  revalidatePath('/')
+  revalidatePath('/profile')
+  revalidatePath('/team')
+  revalidatePath('/companies')
+  revalidatePath('/reports')
+  return {
+    ok: true,
+    scope: result.scope,
+    alreadyDeleted: result.alreadyDeleted,
+  }
 }

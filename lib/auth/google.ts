@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { pendingRegistrations, users } from '@/lib/db/schema'
 import { normalizeEmail } from '@/lib/auth/email-address'
 import { insertTrialAccount, isUniqueViolation, loadTrialSettings } from '@/lib/auth/accounts'
+import { purgeLegacySoftDeletedUserIfPresent } from '@/lib/account-deletion'
 import { sendWelcomeEmail } from '@/lib/auth/verification'
 
 export const GOOGLE_INTENT_COOKIE = 'trackzy_google_intent'
@@ -28,6 +29,8 @@ export async function resolveGoogleSignIn(profile: GoogleProfile | undefined): P
   if (!subject || !email) return fail('google_failed')
   if (profile?.email_verified !== true) return fail('google_unverified')
 
+  await purgeLegacySoftDeletedUserIfPresent({ email, googleSub: subject })
+
   const [linked] = await db.select().from(users).where(eq(users.googleSub, subject)).limit(1)
   if (linked) {
     if (!linked.isActive || linked.deletedAt !== null) return fail('account_inactive')
@@ -41,19 +44,21 @@ export async function resolveGoogleSignIn(profile: GoogleProfile | undefined): P
   const name = typeof profile?.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 100) : email.split('@')[0]
   const unusablePasswordHash = await hash(randomBytes(48).toString('base64'), 12)
   const trial = await loadTrialSettings()
+  let trialGranted = false
   try {
     await db.transaction(async (tx) => {
-      await insertTrialAccount(
+      const created = await insertTrialAccount(
         tx,
         { name, email, passwordHash: unusablePasswordHash, googleSub: subject, emailVerifiedAt: new Date() },
         trial,
       )
+      trialGranted = created.trialGranted
       await tx.delete(pendingRegistrations).where(eq(pendingRegistrations.email, email))
     })
   } catch (error) {
     if (isUniqueViolation(error)) return fail('google_account_exists')
     throw error
   }
-  await sendWelcomeEmail(email, name, trial.trialDays)
+  await sendWelcomeEmail(email, name, trialGranted ? trial.trialDays : 0)
   return true
 }

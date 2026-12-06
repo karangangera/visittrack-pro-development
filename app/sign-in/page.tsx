@@ -28,7 +28,7 @@ export default async function SignInPage({
         <p className="auth-intro">Sign in to see your field schedule and keep every visit accounted for.</p>
         {sp.reset === '1' && <p className="auth-success" role="status">Your password has been updated. Sign in with your new password.</p>}
         {sp.loggedOut === '1' && <p className="auth-success" role="status">You have been signed out securely.</p>}
-        {sp.deleted === '1' && <p className="auth-error" role="status">Your account has been deactivated and can no longer sign in.</p>}
+        {sp.deleted === '1' && <p className="auth-success" role="status">Your account has been permanently deleted and your session has been closed. You can create a new account anytime.</p>}
         {permissionsUpdated && (
           <p className="auth-error" role="status">
             Your workspace permissions were updated by your team owner, or your session expired. Please sign in again.

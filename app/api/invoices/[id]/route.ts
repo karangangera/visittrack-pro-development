@@ -27,14 +27,14 @@ export async function GET(
   }
 
   const [[customer], [plan]] = await Promise.all([
-    db.select().from(users).where(eq(users.id, payment.userId)).limit(1),
+    payment.userId ? db.select().from(users).where(eq(users.id, payment.userId)).limit(1) : Promise.resolve([]),
     payment.planId ? db.select().from(plans).where(eq(plans.id, payment.planId)).limit(1) : Promise.resolve([]),
   ])
 
   const pdfBuffer = await generateInvoicePdfBuffer({
     invoiceNumber: payment.invoiceNumber || `INV-${payment.id.slice(0, 8).toUpperCase()}`,
     issuedAt: payment.paidAt ?? payment.createdAt,
-    customerName: customer?.name ?? 'TrackzySoft User',
+    customerName: customer?.name ?? payment.retainedPayerLabel ?? 'TrackzySoft User',
     customerEmail: customer?.email ?? '',
     customerCompany: customer?.companyName,
     customerAddress: [customer?.addressLine1, customer?.city, customer?.state, customer?.country].filter(Boolean).join(', '),

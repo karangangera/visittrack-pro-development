@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { and, count, eq, isNull } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
+import { auth, googleSignInEnabled } from '@/auth'
 import AppShell from '@/components/app-shell'
 import ProfileView from '@/components/profile-view'
+import { RECENT_AUTH_WINDOW_MS } from '@/lib/account-deletion'
 import { db } from '@/lib/db'
-import { users } from '@/lib/db/schema'
+import { companies, punchRecords, users } from '@/lib/db/schema'
 import { getDashboardData } from '@/lib/queries'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +28,27 @@ export default async function ProfilePage({
   if (!dashboard || !fullUser || !fullUser.isActive || fullUser.deletedAt !== null) {
     redirect('/sign-in?error=inactive')
   }
+
+  const isParent = dashboard.user.isParent
+  const [teamCountRow, companyCountRow, visitCountRow] = isParent
+    ? await Promise.all([
+        db
+          .select({ total: count() })
+          .from(users)
+          .where(and(eq(users.teamOwnerId, fullUser.id), isNull(users.deletedAt))),
+        db
+          .select({ total: count() })
+          .from(companies)
+          .where(and(eq(companies.tenantId, fullUser.id), isNull(companies.deletedAt))),
+        db
+          .select({ total: count() })
+          .from(punchRecords)
+          .where(eq(punchRecords.tenantId, fullUser.id)),
+      ])
+    : [[{ total: 0 }], [{ total: 0 }], [{ total: 0 }]]
+
+  const recentAuthValid =
+    typeof session.authTime === 'number' && Date.now() - session.authTime <= RECENT_AUTH_WINDOW_MS
 
   return (
     <AppShell
@@ -69,6 +91,15 @@ export default async function ProfilePage({
           bio: fullUser.bio,
           role: fullUser.role,
           createdAt: fullUser.createdAt.toISOString(),
+          isParent,
+          isGoogleAccount: Boolean(fullUser.googleSub),
+          googleEnabled: googleSignInEnabled(),
+          recentAuthValid,
+          workspaceStats: {
+            teamMembers: teamCountRow[0]?.total ?? 0,
+            companies: companyCountRow[0]?.total ?? 0,
+            visits: visitCountRow[0]?.total ?? 0,
+          },
         }}
         initialTab={sp.tab === 'password' ? 'password' : 'profile'}
       />

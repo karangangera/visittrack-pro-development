@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
     actorSource: 'checkout_verify',
   })
 
-  if (result.status === 'NOT_FOUND') {
+  if (result.status === 'NOT_FOUND' || result.status === 'IGNORED_DELETED_USER') {
     return NextResponse.json({ error: 'Payment order not found.' }, { status: 404 })
   }
   if (result.status === 'AMOUNT_MISMATCH') {

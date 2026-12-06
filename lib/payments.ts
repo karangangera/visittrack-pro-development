@@ -1,4 +1,4 @@
-import { and, eq, ne, notInArray, sql } from 'drizzle-orm'
+import { and, eq, isNull, ne, notInArray, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   coupons,
@@ -55,11 +55,39 @@ export async function fulfillCapturedPayment(input: {
     `INV-${now.toISOString().slice(0, 7).replace('-', '')}-${existing.id.slice(0, 6).toUpperCase()}`
 
   const [[user], [plan]] = await Promise.all([
-    db.select().from(users).where(eq(users.id, existing.userId)).limit(1),
+    existing.userId ? db.select().from(users).where(eq(users.id, existing.userId)).limit(1) : Promise.resolve([]),
     existing.planId ? db.select().from(plans).where(eq(plans.id, existing.planId)).limit(1) : Promise.resolve([]),
   ])
 
+  // Never restore, activate, or modify any subscription when a delayed webhook/callback arrives for a deleted account
+  if (!existing.userId || existing.deletedAccountRef !== null || !user || !user.isActive || user.deletedAt !== null) {
+    await db.insert(errorLogs).values({
+      source: input.actorSource.toUpperCase(),
+      severity: 'WARN',
+      message: `Ignored payment fulfillment for deleted/inactive account (order ${input.orderId})`,
+      contextJson: JSON.stringify({
+        orderId: input.orderId,
+        paymentId: input.paymentId,
+        deletedAccountRef: existing.deletedAccountRef ?? null,
+      }),
+    })
+    return { status: 'IGNORED_DELETED_USER' as const }
+  }
+
+  const targetUserId = existing.userId
+
   const txResult = await db.transaction(async (tx) => {
+    const [lockedUser] = await tx
+      .select({ id: users.id, isActive: users.isActive, deletedAt: users.deletedAt })
+      .from(users)
+      .where(and(eq(users.id, targetUserId), eq(users.isActive, true), isNull(users.deletedAt)))
+      .limit(1)
+      .for('update')
+
+    if (!lockedUser) {
+      return { claimed: false as const, deletedUser: true as const }
+    }
+
     // Conditional atomic claim prevents duplicate activation under concurrent verify + webhook requests
     const [claimed] = await tx
       .update(payments)
@@ -71,12 +99,21 @@ export async function fulfillCapturedPayment(input: {
         failureReason: null,
         paidAt: now,
       })
-      .where(and(eq(payments.id, existing.id), ne(payments.status, 'PAID')))
+      .where(
+        and(
+          eq(payments.id, existing.id),
+          eq(payments.userId, lockedUser.id),
+          isNull(payments.deletedAccountRef),
+          ne(payments.status, 'PAID'),
+        ),
+      )
       .returning()
 
-    if (!claimed) {
-      return { claimed: false as const }
+    if (!claimed || !claimed.userId) {
+      return { claimed: false as const, deletedUser: false as const }
     }
+
+    const activeUserId = claimed.userId
 
     if (claimed.couponId) {
       await tx
@@ -88,7 +125,7 @@ export async function fulfillCapturedPayment(input: {
     const [existingSub] = await tx
       .select()
       .from(subscriptions)
-      .where(eq(subscriptions.userId, claimed.userId))
+      .where(eq(subscriptions.userId, activeUserId))
       .limit(1)
 
     const baseTime =
@@ -111,10 +148,10 @@ export async function fulfillCapturedPayment(input: {
           reminder1dSentAt: null,
           updatedAt: now,
         })
-        .where(eq(subscriptions.userId, claimed.userId))
+        .where(eq(subscriptions.userId, activeUserId))
     } else {
       await tx.insert(subscriptions).values({
-        userId: claimed.userId,
+        userId: activeUserId,
         planId: claimed.planId,
         status: 'ACTIVE',
         billingCycle: claimed.billingCycle,
@@ -124,7 +161,7 @@ export async function fulfillCapturedPayment(input: {
     }
 
     await tx.insert(subscriptionLogs).values({
-      userId: claimed.userId,
+      userId: activeUserId,
       action: input.actorSource === 'razorpay_webhook' ? 'PLAN_PURCHASED_WEBHOOK' : 'PLAN_PURCHASED',
       oldExpiry: existingSub?.expiryDate ?? null,
       newExpiry,
@@ -133,23 +170,29 @@ export async function fulfillCapturedPayment(input: {
     })
 
     await tx.insert(notifications).values({
-      userId: claimed.userId,
+      userId: activeUserId,
       title: `Payment confirmed — ${plan?.name ?? 'Paid'} Plan`,
       body: `Paid Rs ${claimed.finalAmountInr}. Invoice ${invoiceNumber} is ready on your Billing page.`,
       category: 'BILLING',
       linkUrl: '/billing',
     })
 
-    return { claimed: true as const, payment: claimed }
+    return { claimed: true as const, payment: claimed, deletedUser: false as const }
   })
 
   if (!txResult.claimed) {
+    if (txResult.deletedUser) {
+      return { status: 'IGNORED_DELETED_USER' as const }
+    }
     const [latest] = await db.select().from(payments).where(eq(payments.id, existing.id)).limit(1)
+    if (!latest?.userId || latest.deletedAccountRef !== null) {
+      return { status: 'IGNORED_DELETED_USER' as const }
+    }
     return {
       status: 'ALREADY_PAID' as const,
       paymentId: existing.id,
       invoiceNumber: latest?.invoiceNumber ?? invoiceNumber,
-      userId: existing.userId,
+      userId: latest.userId,
     }
   }
 
@@ -188,6 +231,9 @@ export async function recordPaymentFailure(input: {
 
   if (!existing) return { status: 'NOT_FOUND' as const }
   if (existing.status === 'PAID') return { status: 'IGNORED_ALREADY_PAID' as const }
+  if (!existing.userId || existing.deletedAccountRef !== null) {
+    return { status: 'IGNORED_DELETED_USER' as const }
+  }
 
   const [updated] = await db
     .update(payments)
@@ -196,14 +242,14 @@ export async function recordPaymentFailure(input: {
       failureReason: cleanReason,
       ...(input.paymentId ? { razorpayPaymentId: input.paymentId } : {}),
     })
-    .where(and(eq(payments.id, existing.id), notInArray(payments.status, ['PAID', 'FAILED'])))
+    .where(and(eq(payments.id, existing.id), isNull(payments.deletedAccountRef), notInArray(payments.status, ['PAID', 'FAILED'])))
     .returning()
 
   if (!updated) {
     return { status: 'ALREADY_FAILED' as const }
   }
 
-  if (nextStatus === 'FAILED') {
+  if (nextStatus === 'FAILED' && existing.userId) {
     const [user] = await db.select().from(users).where(eq(users.id, existing.userId)).limit(1)
     await db.insert(errorLogs).values({
       source: input.actorSource.toUpperCase(),
@@ -211,14 +257,14 @@ export async function recordPaymentFailure(input: {
       message: `Payment failed: ${cleanReason}`,
       contextJson: JSON.stringify({ userId: existing.userId, orderId: input.orderId, paymentId: input.paymentId }),
     })
-    await db.insert(notifications).values({
-      userId: existing.userId,
-      title: 'Payment unsuccessful',
-      body: `${cleanReason}. Your plan was not changed; you can retry anytime from Billing.`,
-      category: 'BILLING',
-      linkUrl: '/upgrade',
-    })
-    if (user) {
+    if (user && user.isActive && user.deletedAt === null) {
+      await db.insert(notifications).values({
+        userId: existing.userId,
+        title: 'Payment unsuccessful',
+        body: `${cleanReason}. Your plan was not changed; you can retry anytime from Billing.`,
+        category: 'BILLING',
+        linkUrl: '/upgrade',
+      })
       await sendEmail({
         to: user.email,
         subject: 'TrackzySoft payment unsuccessful',

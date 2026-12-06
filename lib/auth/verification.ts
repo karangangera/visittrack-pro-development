@@ -86,10 +86,14 @@ export async function sendAlreadyRegisteredNotice(email: string, name: string) {
 }
 
 export async function sendWelcomeEmail(email: string, name: string, trialDays: number) {
+  const text =
+    trialDays > 0
+      ? `Hi ${name},\n\nWelcome to TrackzySoft! Your email is verified and your free trial is active for ${trialDays} days.`
+      : `Hi ${name},\n\nWelcome back to TrackzySoft! Your fresh account is ready. Choose a plan on the Upgrade page whenever you are ready to activate your workspace.`
   await sendEmail({
     to: email,
     subject: 'Welcome to TrackzySoft',
     templateKey: 'welcome',
-    text: `Hi ${name},\n\nWelcome to TrackzySoft! Your email is verified and your free trial is active for ${trialDays} days.`,
+    text,
   })
 }
