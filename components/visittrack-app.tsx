@@ -181,6 +181,21 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
     }
   }, [router])
 
+  useEffect(() => {
+    if (!targetOpen && !noteOpen && !addOpen && !selectedVisit) return
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (selectedVisit) setSelectedVisit(null)
+      else if (addOpen) {
+        setAddOpen(false)
+        setEditingCompany(null)
+      } else if (noteOpen) setNoteOpen(false)
+      else if (targetOpen) setTargetOpen(false)
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [targetOpen, noteOpen, addOpen, selectedVisit])
+
   const todayCompleted = visits.filter((visit) => visit.status === 'COMPLETED').length
   const completedWorkedSeconds = useMemo(
     () => visits.filter((v) => v.status === 'COMPLETED').reduce((sum, visit) => sum + visit.durationSeconds, 0),
@@ -581,6 +596,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
             <button
               type="button"
               className="tune-button"
+              aria-label="Edit daily visit target"
               disabled={!initialData.subscription.canAddData}
               onClick={() => setTargetOpen(true)}
             >
@@ -628,7 +644,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
               {icon('chevron_right')}
             </button>
             {canPage('companies') && (
-              <Link className="text-link" href="/companies">
+              <Link className="text-link" href="/companies" aria-label="View all companies">
                 All companies {icon('arrow_forward')}
               </Link>
             )}

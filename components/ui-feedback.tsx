@@ -195,7 +195,9 @@ export function GlobalUiProvider({ children }: { children: React.ReactNode }) {
       if (!isSuccess && !isError) return
       if (el.dataset.swalShown === '1') return
       el.dataset.swalShown = '1'
-      const text = (el.textContent || '').replace(/close|error|check/gi, '').trim()
+      const clone = el.cloneNode(true) as HTMLElement
+      clone.querySelectorAll('.material-symbols-outlined, [aria-hidden="true"]').forEach((node) => node.remove())
+      const text = (clone.textContent || '').replace(/\s+/g, ' ').trim()
       if (text.length >= 3) {
         addToast({
           type: isSuccess ? 'success' : 'error',

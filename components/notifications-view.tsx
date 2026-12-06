@@ -56,16 +56,16 @@ export default function NotificationsView({ items }: { items: NotifItem[] }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {pagedItems.map((n) => (
           <div key={n.id} className={`notif-card ${n.isRead ? 'notif-read' : 'notif-unread'}`}>
-            <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="notif-card-title-row">
                 <span className="pro-badge">{n.category}</span>
-                <strong>{n.title}</strong>
+                <strong style={{ overflowWrap: 'anywhere' }}>{n.title}</strong>
                 {!n.isRead && <span className="status-chip status-live">Unread</span>}
               </div>
-              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#405A53' }}>{n.body}</p>
+              <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#405A53', overflowWrap: 'anywhere' }}>{n.body}</p>
               <small style={{ color: '#87948F', fontSize: '10px' }}>{n.createdAt.slice(0, 16).replace('T', ' ')}</small>
             </div>
-            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <div className="notif-card-actions">
               {n.linkUrl && <Link href={n.linkUrl} className="map-button" style={{ flex: 'none' }}>Open</Link>}
               {!n.isRead && (
                 <button

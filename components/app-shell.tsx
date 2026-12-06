@@ -102,6 +102,7 @@ export default function AppShell({
   const [unreadCount, setUnreadCount] = useState(user.unreadNotifications ?? 0)
   const [unreadItems, setUnreadItems] = useState<UnreadNotifItem[]>([])
   const [notifLoading, setNotifLoading] = useState(false)
+  const [notifError, setNotifError] = useState('')
   const [markingAll, setMarkingAll] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
@@ -109,7 +110,6 @@ export default function AppShell({
   const topMenuRef = useRef<HTMLDivElement>(null)
   const sideMenuRef = useRef<HTMLDivElement>(null)
   const notifRef = useRef<HTMLDivElement>(null)
-  const notifHoverTimer = useRef<number | null>(null)
 
   useEffect(() => {
     setUnreadCount(user.unreadNotifications ?? 0)
@@ -184,7 +184,16 @@ export default function AppShell({
   }, [])
 
   useEffect(() => {
-    if (!topMenuOpen && !sideMenuOpen && !notifOpen) return
+    if (!mobileMoreOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prevOverflow
+    }
+  }, [mobileMoreOpen])
+
+  useEffect(() => {
+    if (!topMenuOpen && !sideMenuOpen && !notifOpen && !mobileMoreOpen) return
     const handlePointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null
       if (topMenuOpen && topMenuRef.current && target && !topMenuRef.current.contains(target)) {
@@ -213,38 +222,33 @@ export default function AppShell({
       document.removeEventListener('touchstart', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [topMenuOpen, sideMenuOpen, notifOpen])
+  }, [topMenuOpen, sideMenuOpen, notifOpen, mobileMoreOpen])
 
   const fetchUnreadNotifications = useCallback(async () => {
     setNotifLoading(true)
+    setNotifError('')
     try {
       const res = await fetch('/api/notifications/unread', { cache: 'no-store' })
-      if (!res.ok) return
+      if (!res.ok) {
+        setNotifError('Could not load notifications right now.')
+        return
+      }
       const data = await res.json()
       setUnreadCount(Number(data.unreadCount ?? 0))
       setUnreadItems(Array.isArray(data.items) ? data.items : [])
     } catch {
-      // ignore transient network errors
+      setNotifError('Network error while loading notifications.')
     } finally {
       setNotifLoading(false)
     }
   }, [])
 
   function openNotifPopover() {
-    if (notifHoverTimer.current) {
-      window.clearTimeout(notifHoverTimer.current)
-      notifHoverTimer.current = null
-    }
     if (!notifOpen) {
       setNotifOpen(true)
       setTopMenuOpen(false)
       void fetchUnreadNotifications()
     }
-  }
-
-  function scheduleCloseNotifPopover() {
-    if (notifHoverTimer.current) window.clearTimeout(notifHoverTimer.current)
-    notifHoverTimer.current = window.setTimeout(() => setNotifOpen(false), 180)
   }
 
   function toggleSidebar() {
@@ -312,12 +316,7 @@ export default function AppShell({
           <TrackzyLogo variant="wordmark" height={31} responsive />
         </Link>
         <div className="top-actions">
-          <div
-            className="notif-popover-wrap"
-            ref={notifRef}
-            onMouseEnter={openNotifPopover}
-            onMouseLeave={scheduleCloseNotifPopover}
-          >
+          <div className="notif-popover-wrap" ref={notifRef}>
             <button
               type="button"
               className="notif-icon-btn"
@@ -348,9 +347,17 @@ export default function AppShell({
                   )}
                 </div>
                 <div className="notif-popover-list">
+                  {notifError && (
+                    <div className="notif-popover-error" role="alert">
+                      <span>{notifError}</span>
+                      <button type="button" className="notif-popover-retry" onClick={() => void fetchUnreadNotifications()}>
+                        Retry
+                      </button>
+                    </div>
+                  )}
                   {notifLoading && unreadItems.length === 0 ? (
                     <p className="notif-popover-empty">Loading notifications…</p>
-                  ) : unreadItems.length === 0 ? (
+                  ) : unreadItems.length === 0 && !notifError ? (
                     <p className="notif-popover-empty">You&apos;re all caught up! No unread alerts.</p>
                   ) : (
                     unreadItems.map((item) => (
@@ -629,7 +636,13 @@ export default function AppShell({
       </nav>
       {mobileMoreOpen && (
         <div className="mobile-more-backdrop" onClick={() => setMobileMoreOpen(false)}>
-          <div className="mobile-more-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="More workspace options">
+          <div
+            className="mobile-more-sheet"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Workspace and tools menu"
+          >
             <div className="mobile-more-sheet-head">
               <strong>Workspace &amp; Tools</strong>
               <button type="button" className="modal-close" aria-label="Close menu" onClick={() => setMobileMoreOpen(false)}>
@@ -639,11 +652,11 @@ export default function AppShell({
             <div className="mobile-more-grid">
               {canSeeHref('/upgrade') && (
                 <Link href="/upgrade" className={pathname === '/upgrade' ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
-                  {icon('workspace_premium')} Upgrade
+                  {icon('workspace_premium')} <span>Upgrade</span>
                 </Link>
               )}
               <Link href="/notifications" className={pathname === '/notifications' ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
-                {icon('notifications')} Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                {icon('notifications')} <span>Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
               </Link>
               {visibleWorkspaceNav.map((item) => (
                 <Link
@@ -652,21 +665,20 @@ export default function AppShell({
                   className={pathname === item.href ? 'mobile-more-active' : ''}
                   onClick={() => setMobileMoreOpen(false)}
                 >
-                  {icon(item.icon)} {item.label}
+                  {icon(item.icon)} <span>{item.label}</span>
                 </Link>
               ))}
               {isAdmin && (
-                <Link href="/admin" onClick={() => setMobileMoreOpen(false)}>
-                  {icon('admin_panel_settings')} Admin portal
+                <Link href="/admin" className={pathname.startsWith('/admin') ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
+                  {icon('admin_panel_settings')} <span>Admin portal</span>
                 </Link>
               )}
-              <Link href="/profile" className={pathname === '/profile' ? 'mobile-more-active' : ''} onClick={() => setMobileMoreOpen(false)}>
-                {icon('person')} Profile
-              </Link>
               <Link href="/profile?tab=password#change-password" onClick={() => setMobileMoreOpen(false)}>
-                {icon('key')} Change Password
+                {icon('key')} <span>Change Password</span>
               </Link>
-              <button type="button" className="logout-action" disabled={loggingOut} onClick={handleLogout}>
+            </div>
+            <div className="mobile-more-footer">
+              <button type="button" className="mobile-more-logout" disabled={loggingOut} onClick={handleLogout}>
                 {icon('logout')} {loggingOut ? 'Logging out…' : 'Logout'}
               </button>
             </div>
