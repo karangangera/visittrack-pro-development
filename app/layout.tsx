@@ -10,9 +10,8 @@ const SITE_DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
-  alternates: { canonical: '/' },
   title: {
-    default: 'TrackzySoft | Field Operations & Visit Management',
+    default: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     template: '%s | TrackzySoft',
   },
   applicationName: 'TrackzySoft',
@@ -44,11 +43,11 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
+      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
       { url: '/favicon.ico', sizes: 'any' },
       { url: '/favicon.svg', type: 'image/svg+xml' },
       { url: '/favicon-16x16.png', sizes: '16x16', type: 'image/png' },
       { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
-      { url: '/favicon-48x48.png', sizes: '48x48', type: 'image/png' },
       { url: '/favicon-64x64.png', sizes: '64x64', type: 'image/png' },
     ],
     shortcut: ['/favicon.ico'],
@@ -59,13 +58,13 @@ export const metadata: Metadata = {
     url: getSiteUrl(),
     locale: 'en_IN',
     siteName: 'TrackzySoft',
-    title: 'TrackzySoft | Field Operations & Visit Management',
+    title: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     description: SITE_DESCRIPTION,
     images: [{ url: '/assets/brand/badge.png', width: 512, height: 512, alt: 'TrackzySoft Logo' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'TrackzySoft | Field Operations & Visit Management',
+    title: 'TrackzySoft – Official Website | Field Operations & Visit Management',
     description: SITE_DESCRIPTION,
     images: ['/assets/brand/badge.png'],
   },
@@ -77,31 +76,16 @@ export const viewport: Viewport = {
 }
 
 const structuredData = [
+
   {
     '@context': 'https://schema.org',
-    '@type': 'WebSite',
+    '@type': 'Organization',
+    '@id': `${getSiteUrl()}/#organization`,
     name: 'TrackzySoft',
     url: getSiteUrl(),
-    description: SITE_DESCRIPTION,
-    inLanguage: 'en-IN',
+    logo: new URL('/assets/brand/badge.png', getSiteUrl()).href,
   },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'SoftwareApplication',
-    name: 'TrackzySoft',
-    url: getSiteUrl(),
-    description: SITE_DESCRIPTION,
-    applicationCategory: 'BusinessApplication',
-    operatingSystem: 'Web',
-    browserRequirements: 'Requires a modern web browser and internet connection.',
-    featureList: [
-      'Field visit tracking and management',
-      'Live punch-in and punch-out timers',
-      'Client and company directory',
-      'Follow-up reminders and field team reporting',
-      'PDF, image, and document to Excel conversion',
-    ],
-  },
+
 ]
 
 export default function RootLayout({

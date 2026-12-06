@@ -1,7 +1,7 @@
-import { getPublicSiteUrl } from '@/lib/app-url'
+import { DEFAULT_PRODUCTION_URL } from '@/lib/app-url'
 
 export const SITE_NAME = 'TrackzySoft'
 
-export function getSiteUrl(requestHeaders?: { get(name: string): string | null }): string {
-  return getPublicSiteUrl(requestHeaders)
+export function getSiteUrl(_requestHeaders?: { get(name: string): string | null }): string {
+  return DEFAULT_PRODUCTION_URL
 }

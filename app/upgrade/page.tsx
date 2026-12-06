@@ -65,14 +65,16 @@ export default async function UpgradePage() {
         unreadNotifications: dashboard.unreadNotifications,
       }}
       title="Upgrade Plan"
-      subtitle="Compare live plan features, apply discount coupons, and upgrade securely with Razorpay."
+      subtitle="Compare live plan features, apply discount coupons, and upgrade via WhatsApp or Razorpay."
     >
       <UpgradeView
         plans={planCards}
         currentPlanCode={dashboard.subscription.planCode || 'TRIAL'}
         subscriptionStatus={dashboard.subscription.status}
         daysRemaining={dashboard.subscription.daysRemaining}
-        razorpayConfigured={rzp.isConfigured}
+        razorpayConfigured={rzp.isConfigured && process.env.RAZORPAY_CHECKOUT_ENABLED === 'true'}
+        customer={{ name: dashboard.user.name, email: dashboard.user.email }}
+        whatsappNumber="919409270016"
       />
     </AppShell>
   )

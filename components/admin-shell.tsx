@@ -51,7 +51,8 @@ export default function AdminShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [topMenuOpen, setTopMenuOpen] = useState(false)
   const [sideMenuOpen, setSideMenuOpen] = useState(false)
-  const [mobileDrawer, setMobileDrawer] = useState(false)
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const mobileMoreRef = useRef<HTMLDivElement>(null)
   const [loggingOut, setLoggingOut] = useState(false)
   const logoutLockRef = useRef(false)
   const topMenuRef = useRef<HTMLDivElement>(null)
@@ -72,9 +73,9 @@ export default function AdminShell({
   }, [])
 
   useEffect(() => {
+    setMobileMoreOpen(false)
     setTopMenuOpen(false)
     setSideMenuOpen(false)
-    setMobileDrawer(false)
   }, [pathname])
 
   useEffect(() => {
@@ -108,6 +109,17 @@ export default function AdminShell({
     }
   }, [topMenuOpen, sideMenuOpen])
 
+  useEffect(() => {
+    if (!mobileMoreOpen) return
+    const outside = (e: PointerEvent) => { if (!mobileMoreRef.current?.contains(e.target as Node)) setMobileMoreOpen(false) }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileMoreOpen(false) }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
+  }, [mobileMoreOpen])
+  const primaryMobile = visibleNav.filter(item => ['/admin','/admin/users','/admin/payments'].includes(item.href))
+  const extraMobile = visibleNav.filter(item => !primaryMobile.includes(item))
+
   function toggleSidebar() {
     setSidebarCollapsed((prev) => {
       const next = !prev
@@ -140,20 +152,12 @@ export default function AdminShell({
     .toUpperCase()
 
   return (
-    <main className="app-shell">
+    <main className="app-shell admin-app-shell">
       <header className="topbar">
         <Link href={visibleNav[0]?.href || '/admin/profile'} className="brand" aria-label="TrackzySoft Admin Console">
           <TrackzyLogo variant="wordmark" height={31} responsive />
           <span className="pro-badge">ADMIN</span>
         </Link>
-        <button
-          type="button"
-          className="admin-mobile-toggle"
-          aria-label="Toggle admin menu"
-          onClick={() => setMobileDrawer((v) => !v)}
-        >
-          {icon('menu')}
-        </button>
         <div className="admin-top-label">
           {icon('verified_user')} {actor.role === 'SUPER_ADMIN' ? 'SUPER ADMIN PLATFORM' : 'SUB-ADMIN PORTAL'}
         </div>
@@ -195,7 +199,7 @@ export default function AdminShell({
       </header>
       <div className="workspace">
         <aside
-          className={`sidebar admin-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${mobileDrawer ? 'admin-sidebar-open' : ''}`}
+          className={`sidebar admin-sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}
           aria-label="Admin navigation"
         >
           <div className="sidebar-top-control">
@@ -293,6 +297,13 @@ export default function AdminShell({
           </footer>
         </section>
       </div>
+      <nav className="mobile-bottom-nav admin-bottom-nav" aria-label="Mobile admin navigation">
+        {primaryMobile.map(item => <Link key={item.href} href={item.href} onClick={() => setMobileMoreOpen(false)} aria-current={pathname === item.href ? 'page' : undefined} className={`mobile-bottom-item ${pathname === item.href ? 'mobile-bottom-active' : ''}`}>{icon(item.icon)}<span>{item.href === '/admin/users' ? 'Users' : item.href === '/admin/payments' ? 'Payments' : 'Dashboard'}</span></Link>)}
+        {extraMobile.length > 0 && <div className="admin-mobile-more" ref={mobileMoreRef}>
+          <button type="button" className={`mobile-bottom-item ${extraMobile.some(item => item.href === pathname) ? 'mobile-bottom-active' : ''}`} aria-expanded={mobileMoreOpen} aria-controls="admin-mobile-more-menu" onClick={() => setMobileMoreOpen(v => !v)}>{icon('more_horiz')}<span>More</span></button>
+          {mobileMoreOpen && <div id="admin-mobile-more-menu" className="nav-more-menu">{extraMobile.map(item => <Link key={item.href} href={item.href} aria-current={pathname === item.href ? 'page' : undefined} onClick={() => setMobileMoreOpen(false)}>{icon(item.icon)}<span>{item.label}</span></Link>)}</div>}
+        </div>}
+      </nav>
     </main>
   )
 }

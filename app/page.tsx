@@ -8,22 +8,26 @@ import { db } from '@/lib/db'
 import { features, planFeatures, plans } from '@/lib/db/schema'
 import { getSettingString } from '@/lib/plans'
 import { getDashboardData } from '@/lib/queries'
-import { getSiteUrl, SITE_NAME } from '@/lib/site-url'
+import type { Metadata } from 'next'
+import { getSiteUrl } from '@/lib/site-url'
 import { getWorkspaceActor, requirePageAccess } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-const landingStructuredData = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  name: SITE_NAME,
-  applicationCategory: 'BusinessApplication',
-  operatingSystem: 'Web',
-  description:
-    'Field operations and visit management platform for tracking company visits, punch-in and punch-out hours, follow-ups, reports, and converting bank statements and invoices to Excel.',
-  url: getSiteUrl(),
-}
+export const metadata: Metadata = { alternates: { canonical: '/' } }
+
+const websiteStructuredData = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${getSiteUrl()}/#website`,
+    name: 'TrackzySoft',
+    alternateName: 'Trackzy',
+    publisher: { '@id': `${getSiteUrl()}/#organization` },
+    url: `${getSiteUrl()}/`,
+    description: 'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+    inLanguage: 'en-IN',
+  }
 
 export default async function HomePage() {
   const session = await auth()
@@ -56,12 +60,40 @@ export default async function HomePage() {
         }
       }),
     }))
+    const offers = planCards.flatMap((plan) => {
+      if (plan.monthlyPriceInr === 0) {
+        return [{ '@type': 'Offer', name: `${plan.name} – ${plan.trialDays}-day free trial`, price: 0, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` }]
+      }
+      const monthlyPrice = plan.monthlyDiscountInr > 0
+        ? Math.max(1, plan.monthlyPriceInr - plan.monthlyDiscountInr)
+        : plan.monthlyPriceInr
+      return [
+        { '@type': 'Offer', name: `${plan.name} – monthly`, price: monthlyPrice, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` },
+        { '@type': 'Offer', name: `${plan.name} – yearly`, price: plan.yearlyPriceInr, priceCurrency: 'INR', url: `${getSiteUrl()}/pricing` },
+      ]
+    })
+    const softwareStructuredData = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    '@id': `${getSiteUrl()}/#software`,
+    publisher: { '@id': `${getSiteUrl()}/#organization` },
+    name: 'TrackzySoft',
+    url: getSiteUrl(),
+    description: 'TrackzySoft is a smart field operations and visit management platform that helps businesses manage companies, track field visits, monitor working hours, and analyze team performance.',
+    applicationCategory: 'BusinessApplication',
+    operatingSystem: 'Web',
+    offers,
+    featureList: [
+      'Field visit tracking and management',
+      'Live punch-in and punch-out timers',
+      'Client and company directory',
+      'Follow-up reminders and field team reporting',
+      'PDF, image, and document to Excel conversion',
+    ],
+  }
     return (
       <>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(landingStructuredData).replace(/</g, '\\u003c') }}
-        />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([websiteStructuredData, softwareStructuredData]).replace(/</g, '\\u003c') }} />
         <LandingPage plans={planCards} supportEmail={supportEmail || undefined} />
       </>
     )

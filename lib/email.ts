@@ -160,7 +160,8 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
   const port = Number(process.env.SMTP_PORT || 587)
   const secure = process.env.SMTP_SECURE === 'true' || port === 465
   const user = process.env.SMTP_USER?.trim()
-  const pass = process.env.SMTP_PASS?.trim()
+  const rawPass = process.env.SMTP_PASS?.trim()
+  const pass = host?.toLowerCase() === 'smtp.gmail.com' ? rawPass?.replace(/\s/g, '') : rawPass
   const from = process.env.SMTP_FROM?.trim() || (user ? `TrackzySoft <${user}>` : 'TrackzySoft <no-reply@trackzysoft.local>')
   const replyTo = process.env.SMTP_REPLY_TO?.trim() || undefined
 
@@ -177,6 +178,18 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
     normalizedTo.endsWith('@example.com') ||
     normalizedTo.endsWith('.local') ||
     normalizedTo.endsWith('@visittrack.com')
+
+  if (input.templateKey === 'email_verification' && process.env.NODE_ENV === 'production' && (!host || !user || !pass || isSyntheticTestRecipient)) {
+    console.warn('[email-verification] SMTP unavailable', { hostConfigured: Boolean(host), userConfigured: Boolean(user), passwordConfigured: Boolean(pass), unsupportedRecipient: isSyntheticTestRecipient })
+    await db.insert(emailLogs).values({
+      toEmail: input.to,
+      subject: input.subject,
+      templateKey: input.templateKey,
+      status: 'FAILED',
+      errorMessage: 'SMTP configuration missing or recipient unsupported',
+    })
+    return { status: 'FAILED', error: 'Email delivery unavailable' }
+  }
 
   if (!host || isSyntheticTestRecipient) {
     await db.insert(emailLogs).values({
@@ -199,6 +212,9 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       port,
       secure,
       auth: user && pass ? { user, pass } : undefined,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     })
 
     const html =
@@ -210,7 +226,7 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
       })
 
     const logoBuffer = getTrackzyEmailLogoBuffer()
-    await transporter.sendMail({
+    const delivery = await transporter.sendMail({
       from,
       replyTo,
       to: input.to,
@@ -229,6 +245,8 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
         : undefined,
     })
 
+    if (!delivery.accepted?.length || delivery.rejected?.length) throw new Error('SMTP recipient not accepted')
+
     await db.insert(emailLogs).values({
       toEmail: input.to,
       subject: input.subject,
@@ -238,7 +256,11 @@ export async function sendEmail(input: SendEmailInput): Promise<{ status: 'SENT'
     })
     return { status: 'SENT' }
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'SMTP send failed'
+    const smtpError = err as { code?: string; responseCode?: number }
+    const safeCode = typeof smtpError?.code === 'string' && /^[A-Z0-9_]{1,32}$/.test(smtpError.code) ? smtpError.code : 'UNKNOWN'
+    const responseCode = typeof smtpError?.responseCode === 'number' ? smtpError.responseCode : undefined
+    if (input.templateKey === 'email_verification') console.warn('[email-verification] SMTP failed', { code: safeCode, responseCode })
+    const message = input.templateKey === 'email_verification' ? `SMTP delivery failed: ${safeCode}${responseCode ? ` (${responseCode})` : ''}` : err instanceof Error ? err.message : 'SMTP send failed'
     await db.insert(emailLogs).values({
       toEmail: input.to,
       subject: input.subject,

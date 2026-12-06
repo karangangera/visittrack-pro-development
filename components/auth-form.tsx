@@ -121,9 +121,9 @@ export function AuthForm({ mode, googleEnabled }: { mode: 'sign-in' | 'sign-up';
         {isSignUp && <label>Full name<input autoComplete="name" name="name" required minLength={2} maxLength={100} placeholder="Riya Sharma" /></label>}
         <label>Email address<input autoComplete="email" name="email" required type="email" maxLength={254} placeholder="you@company.com" /></label>
         {isSignUp && <label>Phone number <span className="optional-label">Optional</span><input autoComplete="tel" name="phone" type="tel" maxLength={32} placeholder="+91 98765 43210" /></label>}
-        <label>Password<PasswordInput autoComplete={isSignUp ? 'new-password' : 'current-password'} name="password" required minLength={isSignUp ? 10 : 1} maxLength={128} placeholder={isSignUp ? 'At least 10 characters' : 'Enter your password'} /></label>
+        <label>Password<PasswordInput autoComplete={isSignUp ? 'new-password' : 'current-password'} name="password" required minLength={isSignUp ? 8 : 1} maxLength={128} placeholder={isSignUp ? 'At least 8 characters' : 'Enter your password'} /></label>
         {!isSignUp && <div className="forgot-row"><Link href="/forgot-password">Forgot password?</Link></div>}
-        {isSignUp && <p className="password-hint">Use at least 10 characters with uppercase, lowercase, and a number. We will email a verification code before your account is activated.</p>}
+        {isSignUp && <p className="password-hint">Use at least 8 characters with uppercase, lowercase, a number, and a special character. We will email a verification code before your account is activated.</p>}
         {error && <p className="auth-error" role="alert">{error}</p>}
         <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : isSignUp ? 'Continue' : 'Sign in'}<span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
       </form>
