@@ -760,3 +760,50 @@ html.dark .notif-popover,html.dark .swal-toast,html.dark .mobile-more-sheet,html
     text-align: center;
   }
 }
+
+
+/* Dashboard usability, scoped to dashboard sections only. */
+.dashboard-summary,.dashboard-quick,.dashboard-logs {
+ --dash-small: .75rem; --dash-body: .875rem; --dash-title: 1rem;
+ --dash-ink: #10302c; --dash-muted: #52645f; --dash-accent: #0b4f4a;
+ --dash-radius: 12px; --dash-control: 8px;
+}
+.dashboard-summary :is(.hero-location,.hero-contact,.hero-up-next,.hours-helper,.break-stat,.complete-pill,.completion-rate,.eyebrow,.hero-chip,.priority,.queue-position,.hours-live),
+.dashboard-quick :is(.last-visit,.visit-count,.priority,.count-pill,.contact-name,.contact-line a,.section-title p),
+.dashboard-logs :is(.logs-title span,.logs-total span,.status-chip,th,td,.empty-row) {font-size:var(--dash-small);line-height:1.5}
+.dashboard-summary :is(.hero-location,.hero-contact) {align-items:flex-start;overflow-wrap:anywhere;color:#e6f4f1}
+.dashboard-summary .hero-contact {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px}
+.dashboard-summary .hero-contact a {grid-column:2;white-space:nowrap;max-width:100%;overflow-wrap:normal}
+.dashboard-summary .hero-contact-name {min-width:0;overflow-wrap:anywhere}
+.dashboard-summary .hero-card {padding-bottom:24px}
+.dashboard-summary .hero-actions {flex-wrap:wrap;gap:8px}
+.dashboard-summary .hero-card h2 {max-width:100%;overflow-wrap:anywhere}
+.dashboard-summary :is(.hero-punch,.hero-map),.dashboard-quick :is(.punch-button,.map-button,.archive-button),.dashboard-summary .tune-button {
+ min-height:44px;border-radius:var(--dash-control);font-size:var(--dash-small);padding:8px 12px;gap:6px
+}
+.dashboard-summary .hero-punch,.dashboard-quick .punch-button:not(.is-punched) {background:#f5b83d;color:#3a2a08;border:1px solid #f5b83d}
+.dashboard-summary .hero-map,.dashboard-quick .map-button {background:#fff;color:#0b4f4a;border:1px solid #b2ddd7}
+.dashboard-summary .target-card,.dashboard-summary .hours-card,.dashboard-summary .hero-card,.dashboard-quick .company-card,.dashboard-logs {border-radius:var(--dash-radius)}
+.dashboard-summary .target-card {position:relative;display:flex;flex-direction:column}
+.dashboard-summary .ring-wrap {justify-content:center;flex-direction:column;gap:8px;margin:12px 0 0}
+.dashboard-summary .tune-button {align-self:flex-end;background:transparent;border-color:transparent;color:var(--dash-accent);order:2}
+.dashboard-summary .target-meta {justify-content:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.dashboard-summary .hours-display {font-family:inherit;font-size:1.25rem;letter-spacing:0;font-variant-numeric:tabular-nums}
+.dashboard-summary :is(.hours-helper,.break-stat,.completion-rate,.eyebrow),.dashboard-quick :is(.last-visit,.section-title p),.dashboard-logs :is(.logs-title span,.logs-total span) {color:var(--dash-muted)}
+.dashboard-summary :is(.target-title h2,.hours-title h2),.dashboard-quick .section-title h2,.dashboard-logs .logs-title h2 {font-size:var(--dash-title)}
+.dashboard-quick .section-title h2 {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dashboard-quick .count-pill {background:#e6f4f1;color:#0b4f4a;font-weight:700;padding:4px 8px;border-radius:999px}
+.dashboard-quick .company-location {display:flex;align-items:flex-start;gap:6px;font-size:var(--dash-small);line-height:1.5;overflow-wrap:anywhere}
+.dashboard-quick .company-location .material-symbols-outlined {flex:none;margin-top:2px}
+.dashboard-quick .contact-line {flex-wrap:wrap;align-items:flex-start}
+.dashboard-quick .contact-name {white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;min-width:0;flex:1}
+.dashboard-quick .contact-line a {white-space:nowrap}
+.dashboard-quick .company-card-actions {flex-wrap:wrap}
+.dashboard-quick .carousel-controls button:disabled {opacity:.4;cursor:not-allowed}
+.dashboard-logs .logs-header {justify-content:flex-start;gap:24px;flex-wrap:wrap}
+.dashboard-logs .logs-title span,.dashboard-logs .logs-total span {font-weight:600}
+.dashboard-logs .logs-total strong {font-size:var(--dash-title);font-family:inherit;font-variant-numeric:tabular-nums}
+.dashboard-logs .empty-row a {color:var(--dash-accent);text-decoration:underline;font-weight:600}
+.dashboard-summary :is(button,a):focus-visible,.dashboard-quick :is(button,a):focus-visible,.dashboard-logs :is(button,a):focus-visible {outline:2px solid #0b4f4a;outline-offset:3px}
+.dashboard-summary .hero-card :is(button,a):focus-visible {outline-color:#fff}
+@media(max-width:560px){.dashboard-quick .company-card {min-width:85%;flex-basis:85%}.dashboard-logs .logs-header{gap:12px}.dashboard-summary .hero-contact a{white-space:normal;overflow-wrap:anywhere}}
