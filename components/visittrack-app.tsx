@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import AppShell from '@/components/app-shell'
 import { TrackzyLogo } from '@/components/trackzy-logo'
@@ -427,22 +427,6 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
     )
   }
 
-  const stripRef = useRef<HTMLDivElement>(null)
-  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false })
-  useEffect(() => {
-    const strip = stripRef.current
-    if (!strip) return
-    const measure = () => setScrollEdges({
-      left: strip.scrollLeft > 1,
-      right: strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1,
-    })
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(strip)
-    Array.from(strip.children).forEach(child => observer.observe(child))
-    strip.addEventListener('scroll', measure, { passive: true })
-    return () => { observer.disconnect(); strip.removeEventListener('scroll', measure) }
-  }, [activeCompaniesOrdered])
   const pageCount = Math.max(1, Math.ceil(visits.length / perPage))
   const safePage = Math.min(page, pageCount)
   const pageRows = visits.slice((safePage - 1) * perPage, safePage * perPage)
@@ -493,7 +477,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
           onPunchOutClick={() => setNoteOpen(true)}
         />
       )}
-      <section className="summary-grid dashboard-summary">
+      <section className="summary-grid">
         <article className="hero-card">
           <div className="hero-top">
             <span className="hero-chip">{icon('near_me')} NEXT VISIT</span>
@@ -515,10 +499,10 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
                 {queue[0].address && queue[0].city ? ` · ${queue[0].city}` : ''}
               </p>
               <p className="hero-contact">
-                {icon('person')} <span className="hero-contact-name">{queue[0].contactPerson || 'No contact added'}</span>
+                {icon('person')} {queue[0].contactPerson || 'No contact added'}{' '}
                 {queue[0].phone && (
                   <>
-                    <a href={`tel:${queue[0].phone.replaceAll(' ', '')}`}>{queue[0].phone}</a>
+                    · <a href={`tel:${queue[0].phone.replaceAll(' ', '')}`}>{queue[0].phone}</a>
                   </>
                 )}
               </p>
@@ -618,21 +602,20 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
           todayCompleted={todayCompleted}
         />
       </section>
-      <section className="section-block dashboard-quick" id="quick-punch">
+      <section className="section-block">
         <div className="section-heading">
           <div className="section-title">
             <span className="bolt-icon">{icon('bolt')}</span>
             <div>
-              <h2>Quick punch in <span className="count-pill">{activeCompaniesOrdered.length} {activeCompaniesOrdered.length === 1 ? 'company' : 'companies'}</span></h2>
+              <h2>Quick punch in</h2>
               <p>Ordered by priority: High, then Medium, then Low.</p>
             </div>
+            <span className="count-pill">{activeCompaniesOrdered.length} companies</span>
           </div>
           <div className="carousel-controls">
             <button
               type="button"
               aria-label="Scroll companies left"
-              aria-controls="company-strip"
-              disabled={!scrollEdges.left}
               onClick={() => document.getElementById('company-strip')?.scrollBy({ left: -320, behavior: 'smooth' })}
             >
               {icon('chevron_left')}
@@ -640,8 +623,6 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
             <button
               type="button"
               aria-label="Scroll companies right"
-              aria-controls="company-strip"
-              disabled={!scrollEdges.right}
               onClick={() => document.getElementById('company-strip')?.scrollBy({ left: 320, behavior: 'smooth' })}
             >
               {icon('chevron_right')}
@@ -653,7 +634,7 @@ export default function VisitTrackApp({ initialData }: { initialData: DashboardD
             )}
           </div>
         </div>
-        <div className="company-strip" id="company-strip" ref={stripRef}>
+        <div className="company-strip" id="company-strip">
           {activeCompaniesOrdered.map((company) => {
             const stats = companyStats.get(company.id)
             return (
@@ -969,7 +950,7 @@ function TodayVisitLogs({
   const workedSeconds = completedWorkedSeconds + activeWorkSeconds
 
   return (
-    <section className="logs-card dashboard-logs">
+    <section className="logs-card">
       <div className="logs-header">
         <div className="logs-title">
           {icon('calendar_month')}
@@ -1041,7 +1022,7 @@ function TodayVisitLogs({
             {visits.length === 0 && (
               <tr>
                 <td colSpan={8} className="empty-row">
-                  Your completed visits will appear here. To begin, choose a company in <a href="#quick-punch">Quick punch in</a> and punch in if available.
+                  Your completed visits will appear here.
                 </td>
               </tr>
             )}
