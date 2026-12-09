@@ -25,6 +25,8 @@ function isPublicPath(pathname: string) {
   if (
     pathname.startsWith('/favicon') ||
     pathname.startsWith('/assets/') ||
+    pathname.startsWith('/pdfjs/') ||
+    pathname === '/pdf.worker.min.mjs' ||
     pathname === '/manifest.webmanifest' ||
     pathname === '/apple-touch-icon.png' ||
     pathname.endsWith('.png') ||
@@ -33,7 +35,9 @@ function isPublicPath(pathname: string) {
     pathname.endsWith('.ico') ||
     pathname.endsWith('.xml') ||
     pathname.endsWith('.txt') ||
-    pathname.endsWith('.webmanifest')
+    pathname.endsWith('.webmanifest') ||
+    pathname.endsWith('.wasm') ||
+    pathname.endsWith('.bcmap')
   ) {
     return true
   }
@@ -90,5 +94,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|sitemap\\.xml|robots\\.txt).*)'],
+  matcher: ['/((?!_next/static|_next/image|pdfjs/|pdf\\.worker\\.min\\.mjs|favicon.ico|sitemap\\.xml|robots\\.txt).*)'],
 }
