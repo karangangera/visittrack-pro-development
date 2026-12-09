@@ -10,7 +10,9 @@ import { classifySegmentedDocument, mapSubTypeToTemplate } from '@/lib/tally/doc
 import {
   extractDocumentPagesFromBuffer,
   segmentPagesIntoDocuments,
+  type ExtractedPageArtifact,
 } from '@/lib/tally/document-extractor'
+import type { DetectedFileType } from '@/lib/convert-to-excel'
 import {
   applyLearnedMappingsToDocument,
   loadTenantTallyMemory,
@@ -26,6 +28,76 @@ export type UploadedDocInput = {
   name: string
   size: number
   buffer: Buffer
+}
+
+export type PreExtractedDocInput = {
+  name: string
+  fileType: DetectedFileType
+  size: number
+  pages: ExtractedPageArtifact[]
+}
+
+export async function analyzePreExtractedForTally(params: {
+  files: PreExtractedDocInput[]
+  tenantId: string
+  workspaceCompanyName?: string | null
+  templateFormatMode?: TallyTemplateFormatMode
+}): Promise<TallyAnalysisResponse> {
+  const { mappings, categoryByLayoutSig, historicalFingerprints } = await loadTenantTallyMemory(params.tenantId)
+  const rawDocs: AnalyzedDocument[] = []
+
+  for (let fIdx = 0; fIdx < params.files.length; fIdx += 1) {
+    const file = params.files[fIdx]
+    try {
+      const segments = segmentPagesIntoDocuments(fIdx, file.name, file.fileType, file.size, file.pages)
+      for (const seg of segments) {
+        const learnedCategory = categoryByLayoutSig.get(seg.layoutSignature) || null
+        const classification = classifySegmentedDocument(seg, {
+          workspaceCompanyName: params.workspaceCompanyName,
+          learnedCategoryOverride: learnedCategory,
+          templateFormatMode: params.templateFormatMode,
+        })
+        const analyzed = extractAccountingDataFromDocument(seg, classification, params.workspaceCompanyName)
+        const withLearned = applyLearnedMappingsToDocument(analyzed, mappings)
+        rawDocs.push(withLearned)
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Document pages could not be analyzed.'
+      rawDocs.push({
+        id: `err-${fIdx}-${crypto.randomUUID().slice(0, 8)}`,
+        sourceFileName: file.name,
+        sourceFileType: file.fileType,
+        sourceFileSizeBytes: file.size,
+        pageRange: [1, Math.max(1, file.pages.length)],
+        layoutSignature: 'unreadable',
+        family: 'UNCLASSIFIED',
+        subType: 'UNKNOWN',
+        classificationConfidence: 0,
+        classificationReasons: [reason],
+        selectedTemplateId: 'DEFAULT_ACCOUNTING_VOUCHER_BASIC',
+        selectedTemplateName: 'N/A — Unreadable Document',
+        selectedSheetName: 'N/A',
+        title: file.name,
+        detectedCompanyName: params.workspaceCompanyName || '',
+        detectedPartyName: '',
+        ocrAvgConfidence: 0,
+        rotationAppliedDeg: 0,
+        canExportToTally: false,
+        cannotExportReason: reason,
+        vouchers: [],
+        ledgerMasters: [],
+        stockItemMasters: [],
+        unitMasters: [],
+        godownMasters: [],
+        costCentreMasters: [],
+        issues: [],
+        rawPreviewLines: [],
+      })
+    }
+  }
+
+  const validated = validateAnalyzedDocuments(rawDocs, historicalFingerprints)
+  return summarizeTallyAnalysis(validated, mappings, params.workspaceCompanyName || '', params.templateFormatMode)
 }
 
 export async function analyzeDocumentsForTally(params: {

@@ -6,6 +6,8 @@ import { assertFeatureAllowed, getMonthlyUsage } from '@/lib/plans'
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   const startedAt = Date.now()

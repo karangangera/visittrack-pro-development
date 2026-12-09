@@ -198,15 +198,16 @@ export function validateVoucherDraft(
     if (taxable !== null) sumLines += taxable
     if (qty !== null && rate !== null && taxable !== null) {
       const discFactor = li.discountPct !== null ? 1 - li.discountPct / 100 : 1
-      const expected = round2(qty * rate * discFactor)
-      const diff = round2(Math.abs(expected - taxable))
+      const preTaxExpected = round2(qty * rate * discFactor)
+      const gstInclusiveExpected = li.gstRatePct ? round2(preTaxExpected * (1 + li.gstRatePct / 100)) : preTaxExpected
+      const diff = round2(Math.min(Math.abs(preTaxExpected - taxable), Math.abs(gstInclusiveExpected - taxable)))
       if (diff > 1.0) {
         push({
           severity: 'warning',
           code: 'MATH_MISMATCH',
           field: `lineItems[${idx}]`,
           title: `Line ${idx + 1} Math Mismatch`,
-          message: `"${li.itemName.value}": Qty (${qty}) × Rate (${rate})${li.discountPct ? ` less ${li.discountPct}%` : ''} = ${expected.toFixed(2)}, but extracted amount is ${taxable.toFixed(2)} (diff ${diff.toFixed(2)}).`,
+          message: `"${li.itemName.value}": Qty (${qty}) × Rate (${rate})${li.discountPct ? ` less ${li.discountPct}%` : ''} = ${preTaxExpected.toFixed(2)}, but extracted amount is ${taxable.toFixed(2)} (diff ${diff.toFixed(2)}).`,
         })
       }
     }
@@ -237,7 +238,8 @@ export function validateVoucherDraft(
   const gt = v.grandTotal.value
   const gross = v.grossAmount ?? (sumLines > 0 ? round2(sumLines) : null)
   if (sub !== null && gt !== null && (v.voucherType === 'Sales' || v.voucherType === 'Purchase' || v.voucherType === 'Credit Note' || v.voucherType === 'Debit Note')) {
-    if (sumLines > 0 && gross !== null && Math.abs(sumLines - gross) > 2.0 && Math.abs(sumLines - sub) > 2.0) {
+    const linesMatchTaxInclusiveTotal = v.lineItems.some((li) => (li.gstRatePct || 0) > 0) && Math.abs(sumLines - gt) <= 2.0
+    if (sumLines > 0 && gross !== null && Math.abs(sumLines - gross) > 2.0 && Math.abs(sumLines - sub) > 2.0 && !linesMatchTaxInclusiveTotal) {
       push({
         severity: 'warning',
         code: 'MATH_MISMATCH',

@@ -2,6 +2,13 @@
 
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import {
+  extractFilesInBrowserHybrid,
+  isHybridBrowserExtractable,
+  terminateBrowserOcrWorker,
+  type BrowserPreExtractedFile,
+  type ExtractionProgressEvent,
+} from '@/lib/client/browser-extractor'
 import { applyConfirmedStatementYear } from '@/lib/tally/accounting-extractor'
 import type {
   AnalyzedDocument,
@@ -50,6 +57,7 @@ const SUBTYPE_OPTIONS: Array<{ value: DocumentSubType; label: string }> = [
   { value: 'GST_PURCHASE_INVOICE', label: 'Purchase Invoice (GST)' },
   { value: 'PURCHASE_INVOICE', label: 'Purchase Bill / Invoice' },
   { value: 'EXPENSE_PURCHASE_BILL', label: 'Expense / Service Purchase Bill' },
+  { value: 'LABOUR_BILL', label: 'Labour Bill / Job Work Bill' },
   { value: 'DEBIT_NOTE', label: 'Debit Note / Purchase Return' },
   { value: 'PURCHASE_ORDER', label: 'Purchase Order' },
   { value: 'BANK_STATEMENT', label: 'Bank Statement' },
@@ -88,6 +96,29 @@ const VOUCHER_TYPES: TallyVoucherType[] = [
   'POS',
 ]
 
+function classifyConversionError(err: unknown, httpStatus?: number): string {
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    return 'CANCELLED'
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'No internet connection detected. Check your network and click Retry (no quota was consumed).'
+  }
+  if (httpStatus === 401) {
+    return 'Your session has expired. Sign in again and click Retry.'
+  }
+  if (httpStatus === 413) {
+    return 'File payload exceeds the server upload limit. Split very large spreadsheets/PDFs into smaller batches and retry.'
+  }
+  if (httpStatus && httpStatus >= 502) {
+    return `Server processing timed out or was interrupted (HTTP ${httpStatus}). Click Retry or analyze fewer pages per batch.`
+  }
+  const msg = err instanceof Error ? err.message : ''
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(msg)) {
+    return 'Network connection to the conversion server failed (no quota consumed). Check connectivity and try again.'
+  }
+  return msg || 'Document analysis failed.'
+}
+
 function confidenceClass(c: number): string {
   if (c >= 80) return 'tally-badge tally-badge-ok'
   if (c >= 50) return 'tally-badge tally-badge-warn'
@@ -116,11 +147,15 @@ export default function ConvertView({
   const [engineMode, setEngineMode] = useState<'TALLY' | 'RAW'>('TALLY')
   const [used, setUsed] = useState(initialUsed)
 
-  // --- Shared Feedback ---
+  // --- Shared Feedback & Live Progress ---
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState('')
   const [statusMsg, setStatusMsg] = useState('')
+  const [progress, setProgress] = useState<ExtractionProgressEvent | null>(null)
+  const [elapsedSec, setElapsedSec] = useState(0)
+  const abortCtrlRef = useRef<AbortController | null>(null)
+  const lastRawFileRef = useRef<File | null>(null)
 
   // --- TallyPrime AI 5-Step State ---
   const [tallyStep, setTallyStep] = useState<1 | 2 | 3 | 4 | 5>(1)
@@ -196,6 +231,29 @@ export default function ConvertView({
     setQueuedFiles(next.slice(0, 60))
   }
 
+  function cancelActiveConversion() {
+    abortCtrlRef.current?.abort()
+    void terminateBrowserOcrWorker()
+  }
+
+  async function postAnalyzeRequest(
+    url: string,
+    init: RequestInit,
+  ): Promise<TallyAnalysisResponse> {
+    let res: Response
+    try {
+      res = await fetch(url, init)
+    } catch (err) {
+      throw new Error(classifyConversionError(err))
+    }
+    const data = await res.json().catch(() => null)
+    if (!res.ok || !data?.ok) {
+      const msg = classifyConversionError(new Error(data?.error || 'Failed to analyze uploaded documents.'), res.status)
+      throw new Error(msg)
+    }
+    return data as TallyAnalysisResponse
+  }
+
   async function runTallyAnalysis() {
     if (!canUse) {
       setError('Permission denied: your team role does not allow conversions.')
@@ -209,39 +267,164 @@ export default function ConvertView({
       setError('Select at least one document (PDF, image, DOCX, XLSX, CSV, or TXT) to analyze.')
       return
     }
+
+    const ctrl = new AbortController()
+    abortCtrlRef.current = ctrl
+    const startedMs = Date.now()
+    setElapsedSec(0)
+    const elapsedTimer = setInterval(() => {
+      setElapsedSec(Math.max(1, Math.round((Date.now() - startedMs) / 1000)))
+    }, 500)
+
     setBusy(true)
     setError('')
     setStatusMsg('')
     setExportSummary(null)
+    setProgress({
+      stage: 'preparing',
+      fileIndex: 0,
+      totalFiles: queuedFiles.length,
+      fileName: queuedFiles[0]?.name || '',
+      pageNumber: 0,
+      totalPages: 1,
+      percent: 4,
+      message: `Preparing ${queuedFiles.length} file(s)...`,
+    })
 
     try {
-      const fd = new FormData()
-      queuedFiles.forEach((f) => fd.append('files', f))
-      fd.append('companyName', workspaceCompany)
-      fd.append('templateFormatMode', templateFormatMode)
+      let preExtractedFiles: BrowserPreExtractedFile[] = []
+      let serverUploadFiles: File[] = []
 
-      const res = await fetch('/api/convert/tally/analyze', { method: 'POST', body: fd })
-      const data = await res.json().catch(() => null)
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'Failed to analyze uploaded documents.')
+      const hybridEligible = queuedFiles.filter((f) => isHybridBrowserExtractable(f))
+      const directOnly = queuedFiles.filter((f) => !isHybridBrowserExtractable(f))
+
+      if (hybridEligible.length > 0) {
+        try {
+          const extracted = await extractFilesInBrowserHybrid(hybridEligible, {
+            signal: ctrl.signal,
+            onProgress: (ev) => setProgress(ev),
+          })
+          preExtractedFiles = extracted.preExtractedFiles
+          serverUploadFiles = [...directOnly, ...extracted.unhandledFiles]
+        } catch (err) {
+          if (ctrl.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+            throw new DOMException('Cancelled', 'AbortError')
+          }
+          const msg = err instanceof Error ? err.message : ''
+          if (/password-protected/i.test(msg)) throw err
+          // Fallback to server extraction ONLY for small files (<= 4 MB)
+          const oversized = hybridEligible.some((f) => f.size > 4 * 1024 * 1024)
+          if (oversized) throw err
+          serverUploadFiles = [...queuedFiles]
+          preExtractedFiles = []
+        }
+      } else {
+        serverUploadFiles = [...queuedFiles]
       }
+
+      if (ctrl.signal.aborted) {
+        throw new DOMException('Cancelled', 'AbortError')
+      }
+
+      setProgress({
+        stage: 'analyzing',
+        fileIndex: queuedFiles.length - 1,
+        totalFiles: queuedFiles.length,
+        fileName: queuedFiles[queuedFiles.length - 1]?.name || '',
+        pageNumber: 1,
+        totalPages: 1,
+        percent: 88,
+        message: 'Running accounting classification, GST reconciliation & Tally mapping...',
+      })
+
+      let mergedData: TallyAnalysisResponse | null = null
+
+      if (preExtractedFiles.length > 0) {
+        const jsonData = await postAnalyzeRequest('/api/convert/tally/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            preExtractedFiles,
+            companyName: workspaceCompany,
+            templateFormatMode,
+          }),
+        })
+        mergedData = jsonData
+      }
+
+      if (serverUploadFiles.length > 0) {
+        const fd = new FormData()
+        serverUploadFiles.forEach((f) => fd.append('files', f))
+        fd.append('companyName', workspaceCompany)
+        fd.append('templateFormatMode', templateFormatMode)
+        const formRes = await postAnalyzeRequest('/api/convert/tally/analyze', {
+          method: 'POST',
+          body: fd,
+          signal: ctrl.signal,
+        })
+        if (!mergedData) {
+          mergedData = formRes
+        } else {
+          const allDocs = [...mergedData.documents, ...formRes.documents]
+          mergedData = {
+            ...formRes,
+            documents: allDocs,
+            summary: {
+              totalFiles: new Set(allDocs.map((d) => d.sourceFileName)).size,
+              totalDocuments: allDocs.length,
+              totalVouchers: mergedData.summary.totalVouchers + formRes.summary.totalVouchers,
+              totalBankTransactions: mergedData.summary.totalBankTransactions + formRes.summary.totalBankTransactions,
+              totalMasters: mergedData.summary.totalMasters + formRes.summary.totalMasters,
+              errorCount: mergedData.summary.errorCount + formRes.summary.errorCount,
+              warningCount: mergedData.summary.warningCount + formRes.summary.warningCount,
+              duplicateCount: mergedData.summary.duplicateCount + formRes.summary.duplicateCount,
+              exportableDocuments: mergedData.summary.exportableDocuments + formRes.summary.exportableDocuments,
+            },
+          }
+        }
+      }
+
+      if (!mergedData) {
+        throw new Error('No analysis results returned from the server.')
+      }
+
+      setProgress({
+        stage: 'analyzing',
+        fileIndex: queuedFiles.length - 1,
+        totalFiles: queuedFiles.length,
+        fileName: '',
+        pageNumber: 1,
+        totalPages: 1,
+        percent: 100,
+        message: 'Analysis complete.',
+      })
 
       const nextPreviews: Record<string, { url: string; type: string }> = {}
       queuedFiles.forEach((f) => {
         nextPreviews[f.name] = { url: URL.createObjectURL(f), type: f.type || '' }
       })
       setPreviewUrls(nextPreviews)
-      setAnalysis(data as TallyAnalysisResponse)
-      setSavedMappings(data.learnedMappings || [])
-      setSelectedDocId(data.documents?.[0]?.id || '')
+      setAnalysis(mergedData)
+      setSavedMappings(mergedData.learnedMappings || [])
+      setSelectedDocId(mergedData.documents?.[0]?.id || '')
       setTallyStep(2)
+      const totalSecs = ((Date.now() - startedMs) / 1000).toFixed(1)
       setStatusMsg(
-        `Analyzed ${data.summary.totalFiles} file(s) -> detected ${data.summary.totalDocuments} accounting document(s), ${data.summary.totalVouchers} voucher(s), ${data.summary.totalMasters} master record(s).`,
+        `Analyzed ${mergedData.summary.totalFiles} file(s) in ${totalSecs}s -> detected ${mergedData.summary.totalDocuments} accounting document(s), ${mergedData.summary.totalVouchers} voucher(s), ${mergedData.summary.totalMasters} master record(s).`,
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Document analysis failed.')
+      const msg = ctrl.signal.aborted ? 'CANCELLED' : classifyConversionError(err)
+      if (msg === 'CANCELLED') {
+        setStatusMsg('Analysis cancelled cleanly. Your files remain ready in Step 1.')
+      } else {
+        setError(msg)
+      }
     } finally {
+      clearInterval(elapsedTimer)
+      abortCtrlRef.current = null
       setBusy(false)
+      setProgress(null)
       if (tallyInputRef.current) tallyInputRef.current.value = ''
     }
   }
@@ -491,7 +674,7 @@ export default function ConvertView({
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.error || 'Could not generate TallyPrime Excel workbook.')
+        throw new Error(classifyConversionError(new Error(body.error || 'Could not generate TallyPrime Excel workbook.'), res.status))
       }
 
       const summaryHdr = res.headers.get('X-Tally-Summary')
@@ -518,7 +701,7 @@ export default function ConvertView({
       setTallyStep(5)
       setStatusMsg(`Generated official TallyPrime workbook "${base}-tallyprime.xlsx". Uploaded files were cleared from memory.`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Tally Excel export failed.')
+      setError(classifyConversionError(err))
     } finally {
       setBusy(false)
     }
@@ -538,18 +721,91 @@ export default function ConvertView({
       setError(quotaReached ? `Monthly quota (${limit}) reached.` : 'Permission denied.')
       return
     }
+    lastRawFileRef.current = file
+    const ctrl = new AbortController()
+    abortCtrlRef.current = ctrl
+    const startedMs = Date.now()
+    setElapsedSec(0)
+    const elapsedTimer = setInterval(() => {
+      setElapsedSec(Math.max(1, Math.round((Date.now() - startedMs) / 1000)))
+    }, 500)
+
     setError('')
     setStatusMsg('')
     setBusy(true)
     setPreviewData(null)
+    setProgress({
+      stage: 'preparing',
+      fileIndex: 0,
+      totalFiles: 1,
+      fileName: file.name,
+      pageNumber: 0,
+      totalPages: 1,
+      percent: 6,
+      message: `Preparing ${file.name}...`,
+    })
+
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      fd.append('mode', previewMode ? 'preview' : 'download')
-      const res = await fetch('/api/convert', { method: 'POST', body: fd })
+      let res: Response
+      if (isHybridBrowserExtractable(file)) {
+        const extracted = await extractFilesInBrowserHybrid([file], {
+          signal: ctrl.signal,
+          onProgress: (ev) => setProgress(ev),
+        })
+        const extFile = extracted.preExtractedFiles[0]
+        if (!extFile || extFile.pages.length === 0) {
+          throw new Error('No readable content or tables found in the uploaded file.')
+        }
+        const extractedTables = extFile.pages.flatMap((p) => p.tables)
+        const sheetsToBuild =
+          extractedTables.length > 0
+            ? extractedTables
+            : extFile.pages
+                .map((p) => ({
+                  name: `Page ${p.pageNumber}`,
+                  headers: p.textLines[0]?.cells.length > 1 ? p.textLines[0].cells.map((c) => c.text) : ['Extracted Content'],
+                  rows: (p.textLines[0]?.cells.length > 1 ? p.textLines.slice(1) : p.textLines).map((l) =>
+                    l.cells.length > 1 ? l.cells.map((c) => c.text) : [l.fullText],
+                  ),
+                }))
+                .filter((s) => s.rows.length > 0)
+
+        if (sheetsToBuild.length === 0) {
+          throw new Error('Could not detect any structured rows or readable lines in this document.')
+        }
+
+        setProgress({
+          stage: 'analyzing',
+          fileIndex: 0,
+          totalFiles: 1,
+          fileName: file.name,
+          pageNumber: extFile.pages.length,
+          totalPages: extFile.pages.length,
+          percent: 90,
+          message: 'Generating Excel workbook on server...',
+        })
+
+        res = await fetch('/api/convert', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            preExtractedSheets: sheetsToBuild,
+            fileType: extFile.fileType,
+            fileSizeBytes: file.size,
+            mode: previewMode ? 'preview' : 'download',
+          }),
+        })
+      } else {
+        const fd = new FormData()
+        fd.append('file', file)
+        fd.append('mode', previewMode ? 'preview' : 'download')
+        res = await fetch('/api/convert', { method: 'POST', body: fd, signal: ctrl.signal })
+      }
+
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        throw new Error(body.error || 'Conversion failed.')
+        throw new Error(classifyConversionError(new Error(body.error || 'Conversion failed.'), res.status))
       }
       if (previewMode) {
         const data = await res.json()
@@ -568,12 +824,20 @@ export default function ConvertView({
         a.remove()
         setTimeout(() => URL.revokeObjectURL(url), 1000)
         setUsed((u) => u + 1)
-        setStatusMsg(`Converted and downloaded "${baseName}.xlsx" directly.`)
+        setStatusMsg(`Converted and downloaded "${baseName}.xlsx" in ${((Date.now() - startedMs) / 1000).toFixed(1)}s.`)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Conversion failed.')
+      const msg = classifyConversionError(e)
+      if (msg === 'CANCELLED') {
+        setStatusMsg('Conversion cancelled.')
+      } else {
+        setError(msg)
+      }
     } finally {
+      clearInterval(elapsedTimer)
+      abortCtrlRef.current = null
       setBusy(false)
+      setProgress(null)
       if (rawInputRef.current) rawInputRef.current.value = ''
     }
   }
@@ -653,8 +917,22 @@ export default function ConvertView({
       </section>
 
       {error && (
-        <div className="action-error" role="alert">
-          {icon('error')} <span>{error}</span>
+        <div className="action-error" role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            {icon('error')} <span>{error}</span>
+          </span>
+          {!busy && ((engineMode === 'TALLY' && queuedFiles.length > 0) || (engineMode === 'RAW' && lastRawFileRef.current)) && (
+            <button
+              type="button"
+              className="map-button"
+              onClick={() => {
+                if (engineMode === 'TALLY') void runTallyAnalysis()
+                else if (lastRawFileRef.current) void processRawFile(lastRawFileRef.current)
+              }}
+            >
+              {icon('refresh')} Retry
+            </button>
+          )}
         </div>
       )}
       {statusMsg && (
@@ -833,7 +1111,40 @@ export default function ConvertView({
                   >
                     {icon('psychology')} {busy ? 'Analyzing Accounting Data…' : `Analyze ${queuedFiles.length || ''} File(s)`}
                   </button>
+                  {busy && (
+                    <button
+                      type="button"
+                      className="map-button"
+                      onClick={cancelActiveConversion}
+                    >
+                      {icon('cancel')} Cancel
+                    </button>
+                  )}
                 </div>
+
+                {busy && progress && (
+                  <div className="convert-progress-card" role="status" aria-live="polite">
+                    <div className="convert-progress-top">
+                      <strong>{progress.message}</strong>
+                      <span>{progress.percent}%</span>
+                    </div>
+                    <div className="convert-progress-bar">
+                      <div className="convert-progress-fill" style={{ width: `${Math.max(4, Math.min(100, progress.percent))}%` }} />
+                    </div>
+                    <div className="convert-progress-meta">
+                      <span>
+                        File {progress.fileIndex + 1}/{progress.totalFiles}
+                        {progress.totalPages > 1 ? ` · Page ${progress.pageNumber}/${progress.totalPages}` : ''}
+                      </span>
+                      <span>
+                        Elapsed {elapsedSec}s
+                        {progress.percent >= 15 && progress.percent < 95 && elapsedSec >= 2
+                          ? ` · Est. ~${Math.max(1, Math.round(((100 - progress.percent) / progress.percent) * elapsedSec))}s left`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 {queuedFiles.length > 0 && (
                   <div className="tally-file-chips">
@@ -918,8 +1229,27 @@ export default function ConvertView({
                         Template: <strong>{doc.selectedSheetName}</strong> ({doc.selectedTemplateName})
                       </div>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {doc.detectedPartyName && <span className="tally-badge tally-badge-info">Party: {doc.detectedPartyName}</span>}
-                        {doc.vouchers.length > 0 && <span className="tally-badge tally-badge-ok">{doc.vouchers.length} Voucher(s)</span>}
+                        {doc.bankStatement ? (
+                          <>
+                            <span className="tally-badge tally-badge-info">
+                              {doc.bankStatement.bankName || 'Bank Account'}
+                              {doc.bankStatement.accountNumber ? ` ****${doc.bankStatement.accountNumber.slice(-4)}` : ''}
+                            </span>
+                            <span className="tally-badge tally-badge-ok">
+                              {doc.bankStatement.transactions.length} Statement Txn(s)
+                            </span>
+                            {doc.bankStatement.openingBalance !== null && doc.bankStatement.closingBalance !== null && (
+                              <span className="tally-badge tally-badge-info">
+                                Bal: {doc.bankStatement.openingBalance.toFixed(2)} → {doc.bankStatement.closingBalance.toFixed(2)}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {doc.detectedPartyName && <span className="tally-badge tally-badge-info">Party: {doc.detectedPartyName}</span>}
+                            {doc.vouchers.length > 0 && <span className="tally-badge tally-badge-ok">{doc.vouchers.length} Voucher(s)</span>}
+                          </>
+                        )}
                         {errCnt > 0 && <span className="tally-badge tally-badge-err">{errCnt} Error(s)</span>}
                         {warnCnt > 0 && <span className="tally-badge tally-badge-warn">{warnCnt} Warning(s)</span>}
                       </div>
@@ -1865,14 +2195,41 @@ export default function ConvertView({
                 if (f) void processRawFile(f)
               }}
             />
-            <button
-              type="button"
-              className="primary-button"
-              disabled={busy || quotaReached || !canUse}
-              onClick={() => rawInputRef.current?.click()}
-            >
-              {icon('table_view')} {busy ? 'Converting…' : previewMode ? 'Select & Preview' : 'Select & Download .xlsx'}
-            </button>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'center' }}>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy || quotaReached || !canUse}
+                onClick={() => rawInputRef.current?.click()}
+              >
+                {icon('table_view')} {busy ? 'Converting…' : previewMode ? 'Select & Preview' : 'Select & Download .xlsx'}
+              </button>
+              {busy && (
+                <button
+                  type="button"
+                  className="map-button"
+                  onClick={cancelActiveConversion}
+                >
+                  {icon('cancel')} Cancel
+                </button>
+              )}
+            </div>
+
+            {busy && progress && (
+              <div className="convert-progress-card" role="status" aria-live="polite">
+                <div className="convert-progress-top">
+                  <strong>{progress.message}</strong>
+                  <span>{progress.percent}%</span>
+                </div>
+                <div className="convert-progress-bar">
+                  <div className="convert-progress-fill" style={{ width: `${Math.max(4, Math.min(100, progress.percent))}%` }} />
+                </div>
+                <div className="convert-progress-meta">
+                  <span>{progress.totalPages > 1 ? `Page ${progress.pageNumber}/${progress.totalPages}` : progress.fileName}</span>
+                  <span>Elapsed {elapsedSec}s</span>
+                </div>
+              </div>
+            )}
           </section>
 
           {previewData && activeSheet && (

@@ -1,7 +1,6 @@
-import crypto from 'node:crypto'
-import { ExtractedSheet } from '@/lib/convert-to-excel'
+import { ExtractedSheet } from '@/lib/tally/table-reconstructor'
 import { ClassificationResult } from '@/lib/tally/document-classifier'
-import { SegmentedDocument } from '@/lib/tally/document-extractor'
+import type { SegmentedDocument } from '@/lib/tally/document-extractor'
 import type {
   AnalyzedDocument,
   BankTransactionRow,
@@ -123,28 +122,28 @@ export function parseAccountingDateToIso(raw: unknown): string | null {
   const s = String(raw).trim()
   if (!s) return null
 
-  const iso = s.match(/\b(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\b/)
+  const iso = s.match(/(?<!\d)(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?!\d)/)
   if (iso) {
     const y = Number(iso[1])
     const m = Number(iso[2])
     const d = Number(iso[3])
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+    if (y >= 1990 && y <= 2099 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
       return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
     }
   }
 
-  const dMonY = s.match(/\b(\d{1,2})[\s\-\/]([A-Za-z]{3,9})[\s\-\/,]*(\d{2,4})\b/)
+  const dMonY = s.match(/(?<!\d)(\d{1,2})[\s\-\/]([A-Za-z]{3,9})[\s\-\/,]*(\d{4}|\d{2})(?!\d)/)
   if (dMonY) {
     const day = Number(dMonY[1])
     const mon = MONTHS[dMonY[2].toLowerCase()]
     const yearRaw = Number(dMonY[3])
     const year = yearRaw < 100 ? 2000 + yearRaw : yearRaw
-    if (mon && day >= 1 && day <= 31) {
+    if (mon && year >= 1990 && year <= 2099 && day >= 1 && day <= 31) {
       return `${year}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`
     }
   }
 
-  const dmy = s.match(/\b(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})\b/)
+  const dmy = s.match(/(?<!\d)(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4}|\d{2})(?!\d)/)
   if (dmy) {
     let a = Number(dmy[1])
     let b = Number(dmy[2])
@@ -157,7 +156,7 @@ export function parseAccountingDateToIso(raw: unknown): string | null {
       day = b
       month = a
     }
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+    if (year >= 1990 && year <= 2099 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
       return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
     }
   }
@@ -170,14 +169,19 @@ export function parseAmount(raw: unknown): number | null {
   if (typeof raw === 'number') return Number.isFinite(raw) ? round2(raw) : null
   const s = String(raw).trim()
   if (!s) return null
-  // Ignore date-like or GSTIN-like strings
+  // Ignore date-like or GSTIN-like strings (preserve Indian "69/-" or "2,760/-" currency notation)
   if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/.test(s)) return null
   const isParenNeg = /^\(.*\)$/.test(s)
-  const cleaned = s
+  let cleaned = s
+    .replace(/\/-\s*$/, '')
     .replace(/^(Rs\.?|INR|USD|\$|₹)\s*/i, '')
     .replace(/\s*(Dr|Cr)\.?$/i, '')
     .replace(/[(),₹$\s]/g, '')
     .replace(/,/g, '')
+  // Fix common OCR "$" -> "S" prefix only on clean monetary tokens like "S45" or "S500.00"
+  if (/^S\d+(?:\.\d{1,2})?$/.test(cleaned)) {
+    cleaned = cleaned.slice(1)
+  }
   if (!/^[-+]?(?:\d+)?(?:\.\d+)?$/.test(cleaned) || cleaned === '' || cleaned === '-' || cleaned === '.') {
     return null
   }
@@ -249,12 +253,19 @@ function extractGstinCandidates(text: string): string[] {
 
 function cleanPartyName(raw: string): string {
   const cleaned = raw
-    .replace(/\b(?:date|invoice\s*(?:no|number|date|#)|inv\s*(?:no|#)|bill\s*(?:no|date|#)|challan\s*(?:no|#)|order\s*(?:no|#)|due\s*date|gstin|gst\s*(?:no|in)|pan|state|address|mobile|phone|email|pin\s*code|at[\-\s]*post|trans\.?\s*name|l\.?r\.?\s*no|original|duplicate)\b[\s\S]*$/i, '')
-    .replace(/^[^A-Za-z0-9]+|[\s:,\-|_]+$/g, '')
+    .replace(/\b(?:date|invoice\s*(?:no|number|date|#)|inv\s*(?:no|#)|bill\s*(?:no|date|#)|challan\s*(?:no|#)|order\s*(?:no|#)|due\s*date|gstin(?:\s*no)?|gst\s*(?:no|in)|pan|state|address|mobile|phone|email|pin\s*code|at[\-\s]*post|trans\.?\s*name|l\.?r\.?\s*no|original|duplicate|subject\s+to|e\.?\s*&\s*o\.?\s*e)\b[\s\S]*$/i, '')
+    .replace(/^[^A-Za-z0-9]+|[\s:,\-|_.]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 120)
-  if (/^[a-z]{1,2}\.{2,}$/i.test(cleaned) || cleaned.replace(/[^A-Za-z0-9]/g, '').length < 3) {
+  if (
+    /^[a-z]{1,2}\.{2,}$/i.test(cleaned) ||
+    cleaned.replace(/[^A-Za-z0-9]/g, '').length < 3 ||
+    /\bbill(?:ed)?\s*to\b.*\bship(?:ping)?\s*to\b/i.test(cleaned) ||
+    /^(?:from|to|name|price\/?|item\s*name|quantity|unit|discount|amount|shipping\s*to|ship\s*to|bill\s*to|billed\s*to|buyer|seller|customer|supplier|company|company\/seller\s*name|contact\s*no|phone\s*no|email\s*id|logo|tax\s*invoice|labour\s*bill|invoice|your\s*logo|detail(?:s)?\s*of\s*(?:receiver|consignee|buyer)|none|n\/a|local)$/i.test(
+      cleaned,
+    )
+  ) {
     return ''
   }
   return cleaned
@@ -296,14 +307,18 @@ function isSameCompany(a: string, b: string | null | undefined): boolean {
   if (na.length >= 8 && nb.length >= 8 && diceSimilarity(na, nb) >= 0.7) return true
   const ta = na.split(/\s+/).filter((w) => w.length >= 3)
   const tb = nb.split(/\s+/).filter((w) => w.length >= 3)
-  if (ta.length >= 2 && tb.length >= 2) {
+  if (ta.length >= 1 && tb.length >= 1) {
     let matches = 0
+    let longMatches = 0
     for (const wa of ta) {
-      if (tb.some((wb) => wb === wa || (wa.length >= 5 && wb.length >= 5 && diceSimilarity(wa, wb) >= 0.65))) {
+      if (tb.some((wb) => wb === wa || (wa.length >= 5 && wb.length >= 5 && diceSimilarity(wa, wb) >= 0.62))) {
         matches += 1
+        if (wa.length >= 6) longMatches += 1
       }
     }
-    if (matches >= Math.min(ta.length, tb.length) && matches >= 2) return true
+    if ((matches >= Math.min(ta.length, tb.length) && matches >= 2) || (Math.min(ta.length, tb.length) === 1 && longMatches >= 1)) {
+      return true
+    }
   }
   return false
 }
@@ -532,6 +547,7 @@ function defaultVoucherTypeForSubType(subType: ClassificationResult['subType']):
     case 'PURCHASE_INVOICE':
     case 'GST_PURCHASE_INVOICE':
     case 'EXPENSE_PURCHASE_BILL':
+    case 'LABOUR_BILL':
       return 'Purchase'
     case 'CREDIT_NOTE':
       return 'Credit Note'
@@ -787,14 +803,14 @@ function extractLineItemsFromTables(tables: ExtractedSheet[], pageNum: number, s
     const hLow = tbl.headers.map((h) => h.toLowerCase().trim())
     const nameCol = hLow.findIndex((h) => /item|product|description|particulars|service|goods/i.test(h))
     const hsnCol = hLow.findIndex((h) => /hsn|sac/i.test(h))
-    const qtyCol = hLow.findIndex((h) => /^(qty|quantity|guantity|billed\s*qty)$/i.test(h) || /(qty|quantity|guantity)/i.test(h))
-    const pcsCol = hLow.findIndex((h) => /^(pcs|pieces|nos|pkg)$/i.test(h))
-    const uomCol = hLow.findIndex((h) => /uom|unit|per/i.test(h))
+    const qtyCol = hLow.findIndex((h) => /^(qty|quantity|guantity|billed\s*qty|qty\/mtr)$/i.test(h) || /(qty|quantity|guantity)/i.test(h))
+    const pcsCol = hLow.findIndex((h) => /^(pcs|pieces|nos|pkg|pcs\/than)$/i.test(h))
+    const uomCol = hLow.findIndex((h) => /^(uom|unit|per)$/i.test(h))
     const designCol = hLow.findIndex((h) => /design|sku|code/i.test(h))
     const baleCol = hLow.findIndex((h) => /bale/i.test(h))
-    const rateCol = hLow.findIndex((h) => /rate|price|unit\s*price/i.test(h))
+    const rateCol = hLow.findIndex((h) => /rate|price|unit\s*price|price\/unit/i.test(h))
     const discCol = hLow.findIndex((h) => /disc/i.test(h))
-    const taxPctCol = hLow.findIndex((h) => /gst\s*%|tax\s*%|gst\s*rate/i.test(h))
+    const taxPctCol = hLow.findIndex((h) => /^(gst|gst\s*%|tax\s*%|gst\s*rate)$/i.test(h))
     const amtCol = hLow.findIndex((h) => /taxable|amount|value|total/i.test(h))
 
     if (nameCol === -1 || (amtCol === -1 && rateCol === -1)) continue
@@ -806,13 +822,20 @@ function extractLineItemsFromTables(tables: ExtractedSheet[], pageNum: number, s
       const itemName = String(row[nameCol] ?? '').trim()
       if (!itemName) continue
       // Stop on footer summary rows
-      if (/^(sub\s*total|subtotal|taxable|cgst|sgst|igst|cess|round\s*off|discount|grand\s*total|total|net\s*payable|amount\s*in\s*words)\b/i.test(itemName)) {
+      if (/^(sub\s*total|subtotal|taxable|cgst|sgst|igst|cess|round\s*off|discount|grand\s*total|total|tota|net\s*payable|amount\s*in\s*words)\b/i.test(itemName)) {
         continue
       }
 
       const rawQtyCell = qtyCol >= 0 ? String(row[qtyCol] ?? '').trim() : ''
       const qtyUomMatch = rawQtyCell.match(/^([\d,.]+)\s*([A-Za-z]+)$/)
-      const qty = qtyUomMatch ? parseAmount(qtyUomMatch[1]) : qtyCol >= 0 ? parseAmount(row[qtyCol]) : null
+      const qtySplitMatch = rawQtyCell.match(/^(\d+(?:\.\d+)?)\s+\d+(?:\s+[IT]+)?$/i)
+      let qty = qtySplitMatch
+        ? parseAmount(qtySplitMatch[1])
+        : qtyUomMatch
+          ? parseAmount(qtyUomMatch[1])
+          : qtyCol >= 0
+            ? parseAmount(row[qtyCol])
+            : null
       const pieces = pcsCol >= 0 ? parseAmount(row[pcsCol]) : null
       let uom =
         uomCol >= 0 && String(row[uomCol] ?? '').trim()
@@ -822,9 +845,21 @@ function extractLineItemsFromTables(tables: ExtractedSheet[], pageNum: number, s
             : 'Nos'
       if (/^\d+$/.test(uom)) uom = 'Nos'
       const rate = rateCol >= 0 ? parseAmount(row[rateCol]) : null
-      const disc = discCol >= 0 ? parseAmount(row[discCol]) : null
+      const discRaw = discCol >= 0 ? parseAmount(row[discCol]) : null
       const gstPct = taxPctCol >= 0 ? parseAmount(String(row[taxPctCol] ?? '').replace(/%/g, '')) : null
       let amt = amtCol >= 0 ? parseAmount(row[amtCol]) : qty !== null && rate !== null ? round2(qty * rate) : null
+      if (qty === null && rate !== null && rate > 0 && amt !== null && amt > 0) {
+        const ratio = amt / rate
+        if (ratio >= 1 && ratio <= 1000 && Math.abs(ratio - Math.round(ratio)) <= 0.005) {
+          qty = Math.round(ratio)
+        }
+      }
+      // Distinguish flat discount amount (like Discount: 20 on Price 200) vs discount %
+      const disc = discRaw !== null && rate !== null && qty !== null && amt !== null
+        ? Math.abs(qty * (rate - discRaw) * (1 + (gstPct || 0) / 100) - amt) <= 2.5
+          ? round2((discRaw / Math.max(1, qty * rate)) * 100)
+          : discRaw
+        : discRaw
 
       // Arithmetic dot recovery ONLY when exact 100x shift matches qty * rate cleanly
       if (amt !== null && qty !== null && rate !== null && amt > qty * rate * 50 && Math.abs(amt / 100 - qty * rate) <= 1.5) {
@@ -878,14 +913,49 @@ function extractLineItemsFallbackFromLines(
       continue
     }
 
-    if (/^(sub\s*total|subtotal|taxable|cgst|sgst|igst|round\s*off|grand\s*total|net\s*payable|amount\s*in\s*words|terms)/i.test(txt)) {
+    if (/^(sub\s*total|subtotal|taxable|cgst|sgst|igst|round\s*off|grand\s*total|total\s+\d+|net\s*payable|amount\s*in\s*words|terms)/i.test(txt)) {
       insideTable = false
       continue
     }
 
-    // Pattern like: "[1] Steel Sheets [HSN 7208] 100 [Nos] 500.00 [18%] 50,000.00"
+    // Pattern A: Multi-column tax invoice row like "1 Item1 1 2 T 200.00 20 5% 189"
+    const multiTaxRow = txt.match(
+      /^(?:(\d{1,3})\s+)?([A-Za-z][A-Za-z0-9\s\-\/\(\)&.,]{1,42}?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?|[A-Za-z]{1,6})\s+(?:₹|Rs\.?|INR|\$|S(?=\d)|[ITZE]{1,2}\s+)?(\d[\d,]*(?:\.\d{1,2})?)\s+(\d[\d,]*(?:\.\d{1,2})?)\s+(\d+(?:\.\d+)?)\s*%\s+(?:₹|Rs\.?|INR|\$|S(?=\d)|[ITZE]{1,2}\s+)?(\d[\d,]*(?:\.\d{1,2})?)$/i,
+    )
+    if (multiTaxRow) {
+      const name = multiTaxRow[2].trim()
+      const qty = parseAmount(multiTaxRow[3])
+      const unitOrAlt = multiTaxRow[4].trim()
+      const rate = parseAmount(multiTaxRow[5])
+      const discRaw = parseAmount(multiTaxRow[6])
+      const gst = parseAmount(multiTaxRow[7])
+      const amt = parseAmount(multiTaxRow[8])
+      if (name && qty !== null && rate !== null && amt !== null) {
+        items.push({
+          id: `li-mt-${items.length + 1}`,
+          itemName: tracked(name, 90, lines[i].page, `Line ${i + 1}`, txt),
+          hsnSac: tracked('', 0, lines[i].page),
+          description: name,
+          actualQty: qty,
+          billedQty: tracked(qty, 90, lines[i].page, `Line ${i + 1}`, txt),
+          uom: tracked(/^\d+$/.test(unitOrAlt) ? 'Nos' : unitOrAlt, 82, lines[i].page),
+          rate: tracked(rate, 90, lines[i].page, `Line ${i + 1}`, txt),
+          discountPct: discRaw !== null && rate > 0 ? round2((discRaw / rate) * 100) : null,
+          taxableAmount: tracked(amt, 90, lines[i].page, `Line ${i + 1}`, txt),
+          gstRatePct: gst,
+          cgstAmount: null,
+          sgstAmount: null,
+          igstAmount: null,
+          lineTotal: amt,
+          accountingLedger: salesOrPurchaseLedger,
+        })
+        continue
+      }
+    }
+
+    // Pattern B: "[1] Steel Sheets [HSN 7208] 100 [Nos] 500.00 [18%] 50,000.00"
     const m = txt.match(
-      /^(?:\d+[\.\)]\s*)?([A-Za-z][A-Za-z0-9\s\-\/\(\)&.,]{2,60}?)\s+(?:(\d{4,8})\s+)?([\d,.]+)\s*(?:([A-Za-z]{1,8})\s+)?(?:@|x|\*)?\s*(?:₹|Rs\.?|INR)?\s*([\d,.]+)\s+(?:([\d.]+)%\s+)?(?:₹|Rs\.?|INR)?\s*([\d,.]+)$/i,
+      /^(?:\d+[\.\)]\s*)?([A-Za-z][A-Za-z0-9\s\-\/\(\)&.,]{2,60}?)\s+(?:(\d{4,8})\s+)?([\d,.]+)\s*(?:([A-Za-z]{1,8})\s+)?(?:@|x|\*)?\s*(?:₹|Rs\.?|INR|\$|S(?=\d)|[TZE]\s+)?([\d,.]+)\s+(?:([\d.]+)%\s+)?(?:₹|Rs\.?|INR|\$|S(?=\d))?\s*([\d,.]+)$/i,
     )
     if (m) {
       const name = m[1].trim()
@@ -921,7 +991,8 @@ function extractLineItemsFallbackFromLines(
 }
 
 function extractAmountsOnText(txt: string): number[] {
-  const matches = txt.match(/[-+]?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:[\.,]\d{1,2})?/g) || []
+  const cleaned = txt.replace(/(\d[\d,]*(?:\.\d{1,2})?)\s*\/\-/g, '$1')
+  const matches = cleaned.match(/[-+]?(?:\bS(?=\d)|\₹|\$)?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:[\.,]\d{1,2})?/g) || []
   const out: number[] = []
   for (const m of matches) {
     const n = parseAmount(m)
@@ -1299,16 +1370,25 @@ function extractSingleVoucherFromDocument(
         /(?:challan|ch\.?)\s*(?:no\.?|mo\.?|number|#)\s*[:\-_]?\s*([A-Z0-9][A-Z0-9\/\-]{0,20})/i,
       ]
     : [
-        /\b(\d{2}-\d{2}\/[A-Z0-9]{1,5}\/\d{1,6})\b/,
+        /\b([A-Z]?\d{2}-\d{2}\/[A-Z0-9]{1,8}(?:\/\d{1,6})?)\b/i,
         /(?:credit\s*note|debit\s*note|invoice|inv|bill|voucher|receipt|order|chq|ref)\s*(?:no\.?|mo\.?|number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\/\.\-_]{1,28})/i,
-        /\bno\.?\s*[:\-]?\s*(\d{2}[\.\-]\d{2}\s*\/[A-Z0-9\/]{1,10})/i,
-        /\b(?:inv|bill|voucher)\s*[:\-]\s*([A-Z0-9][A-Z0-9\/\-_]{2,28})/i,
+        /\bno\.?\s*[:\.\-]?\s*([A-Z0-9]{2,}[A-Z0-9\/\.\-_]{1,24})\b/i,
+        /\b(?:inv|bill|voucher)\s*[:\-]\s*([A-Z0-9][A-Z0-9\/\-_]{1,28})/i,
       ]
   for (const re of docNoPatterns) {
     for (let i = 0; i < corpusLines.length; i += 1) {
+      if (/\b(?:gst|gstin|phone|mobile|a\/c|alc|acct|account|ifsc|neft|rtgs|hdfc|vcob|tmb|icici|sbi|bank|micr|challan\s*no|bale|e[\-\s]*way)\b/i.test(corpusLines[i])) {
+        continue
+      }
       const m = corpusLines[i].match(re)
       const cand = m?.[1]?.replace(/[|_]+$/g, '').trim() || ''
-      if (cand && cand.length >= 2 && /\d/.test(cand) && !/^(date|no|mo|number|gst|gstin|pan|amount|urp|ack|irn|original)$/i.test(cand)) {
+      if (
+        cand &&
+        cand.length >= 2 &&
+        /\d/.test(cand) &&
+        !/^\d{10,18}$/.test(cand) &&
+        !/^(date|no|mo|number|gst|gstin|pan|amount|urp|ack|irn|original|300016|380002|03087)$/i.test(cand)
+      ) {
         v.voucherNumber = tracked(cand, 92 - Math.round(ocrPenalty * 0.6), 1, 'Document Header', corpusLines[i])
         break
       }
@@ -1319,26 +1399,28 @@ function extractSingleVoucherFromDocument(
     v.voucherNumber = tracked('', 0, 1, undefined, undefined, 'Document / Voucher number could not be detected cleanly.')
   }
 
-  // 2. Voucher Date & Due Date (scan primary lines first, then fullCorpus, avoiding ACK DT unless needed)
+  // 2. Voucher Date & Due Date (skip Due Date / 30 Days / L.R. Date / DD/MM/YYYY placeholder cleanly)
   for (let i = 0; i < corpusLines.length; i += 1) {
     const t = corpusLines[i]
-    if (/ack\s*dt/i.test(t)) continue
-    if (/due\s*date/i.test(t)) {
-      const d = parseAccountingDateToIso(t.replace(/.*due\s*date\s*[:\-]?/i, ''))
+    if (/ack\s*dt/i.test(t) || /dd\/mm\/yyyy/i.test(t)) continue
+    if (/due\s*date|\b\d{1,3}\s*days\b|\bdays\s*[\(\:]/i.test(t)) {
+      const d = parseAccountingDateToIso(t.replace(/.*(?:due\s*date|days)\s*[:\-\(\)]?/i, ''))
       if (d) v.dueDate = d
+      continue
     }
-    if (!v.voucherDate.value && /\b(?:invoice\s*date|bill\s*date|voucher\s*date|challan\s*date|receipt\s*date|order\s*date|date)\b/i.test(t) && !/due\s*date/i.test(t)) {
+    if (/\b(?:l\.?r\.?\s*date|challan\s*date)\b/i.test(t)) continue
+    if (!v.voucherDate.value && /\b(?:invoice\s*date|bill\s*date|voucher\s*date|receipt\s*date|order\s*date|date)\b/i.test(t)) {
       const afterLabel = t.replace(/.*date\s*[:\-=]?/i, '')
       const d = parseAccountingDateToIso(afterLabel)
       if (d) {
-        const isHandwrittenDoc = isChallan || (doc.ocrAvgConfidence !== null && doc.ocrAvgConfidence < 48)
+        const isHandwrittenDoc = isChallan || classification.subType === 'LABOUR_BILL' || (doc.ocrAvgConfidence !== null && doc.ocrAvgConfidence < 48)
         v.voucherDate = tracked(
           d,
-          isHandwrittenDoc ? 56 : 92 - Math.round(ocrPenalty * 0.6),
+          isHandwrittenDoc ? 58 : 92 - Math.round(ocrPenalty * 0.6),
           1,
           'Date Field',
           t,
-          isHandwrittenDoc ? 'Verify handwritten date against original image.' : undefined,
+          isHandwrittenDoc ? 'Verify handwritten/OCR date against original image.' : undefined,
         )
         v.rawDateLabel = afterLabel.trim().slice(0, 24)
       }
@@ -1347,7 +1429,7 @@ function extractSingleVoucherFromDocument(
   if (!v.voucherDate.value) {
     for (let i = 0; i < corpusLines.length; i += 1) {
       const t = corpusLines[i]
-      if (/due\s*date/i.test(t)) continue
+      if (/due\s*date|\b\d{1,3}\s*days\b|\bdays\s*[\(\:]|l\.?r\.?\s*date|dd\/mm\/yyyy|challan\s*date|bank|a\/c|ifsc/i.test(t)) continue
       const d = parseAccountingDateToIso(t)
       if (d) {
         v.voucherDate = tracked(d, 74 - Math.round(ocrPenalty * 0.6), 1, 'Header Date', t, 'Verify document date against original image.')
@@ -1382,57 +1464,93 @@ function extractSingleVoucherFromDocument(
   let consigneeAddress = ''
   let consigneeGstin = ''
 
-  // Check explicit "For, <Supplier Company>" signature block
-  const forSellerMatch = fullCorpus.match(/\bfor\s*[,\.]\s*([A-Z][A-Za-z0-9\s&\.]{2,50})/i)
+  // Check explicit "For, <Supplier Company>" signature block (single line + wrapped firm suffix)
+  const forSellerMatch = fullCorpus.match(/\bfor[ \t]*[:,\.][ \t]*([A-Z][A-Za-z0-9 \t&\._]{2,60})(?:\r?\n([A-Za-z0-9 \t&\._]{3,45}))?/i)
   if (forSellerMatch) {
-    const cleanFor = cleanPartyName(forSellerMatch[1])
-    if (cleanFor && !/authorised|signatory|terms/i.test(cleanFor)) {
-      sellerCandidate = cleanFor
+    let baseFor = cleanPartyName(forSellerMatch[1])
+    const nextWrapped = cleanPartyName(forSellerMatch[2] || '')
+    if (
+      baseFor &&
+      nextWrapped &&
+      baseFor.split(/\s+/).length <= 2 &&
+      /^(?:poplin|palace|textile|job\s*work|industries|traders|enterprises|works|mills|creations|fabrics|exports|pvt|llp)\b/i.test(nextWrapped)
+    ) {
+      baseFor = cleanPartyName(`${baseFor} ${nextWrapped}`)
+    }
+    if (baseFor && !/authorised|signatory|terms/i.test(baseFor)) {
+      sellerCandidate = baseFor
     }
   }
 
-  // Scan both primary visual lines AND fullCorpus (including multi-column zone crops & gridClean pass)
+  // Scan columnar cells & lines cleanly (handles side-by-side "Billed to: | From:" columns!)
+  const resolveSameColumnNext = (lineIdx: number, cellIdx: number, fullFallback: string): string => {
+    if (lineIdx >= 0 && lineIdx + 1 < lines.length && cellIdx >= 0) {
+      const curCell = lines[lineIdx].line.cells[cellIdx]
+      const nextCells = lines[lineIdx + 1].line.cells
+      if (curCell && nextCells.length > 0) {
+        let bestCell = nextCells[0]
+        let bestDist = Math.abs(bestCell.x - curCell.x)
+        for (let c = 1; c < nextCells.length; c += 1) {
+          const d = Math.abs(nextCells[c].x - curCell.x)
+          if (d < bestDist) {
+            bestDist = d
+            bestCell = nextCells[c]
+          }
+        }
+        if (bestDist <= 140) {
+          const cand = cleanPartyName(bestCell.text)
+          if (cand) return cand
+        }
+      }
+    }
+    return cleanPartyName(fullFallback)
+  }
+
   // Start from primary document anchor in fullCorpus too so background paper snippets above "FROM:" are skipped!
   const corpusAnchorIdx = corpusLines.findIndex((cl) =>
-    /\b(tax\s+invoice|delivery\s+challan|from\s*:|receiver|a\/c\s*name|billed?\s*to)\b/i.test(cl),
+    /\b(tax\s+invoice|labour\s+bill|delivery\s+challan|from\s*:|receiver|a\/c\s*name|billed?\s*to)\b/i.test(cl),
   )
   const anchoredCorpusLines =
     corpusAnchorIdx > 0 && corpusAnchorIdx < Math.floor(corpusLines.length * 0.48)
       ? corpusLines.slice(corpusAnchorIdx)
       : corpusLines
 
-  const scanSegLists: string[][] = [
-    ...lines.map((l) =>
-      l.line.cells.length > 1
-        ? [
-            normalizeOcrTaxKeywords(l.line.fullText.trim()),
-            ...l.line.cells.map((c) => normalizeOcrTaxKeywords(c.text.trim())),
-          ]
-        : [normalizeOcrTaxKeywords(l.line.fullText.trim())],
-    ),
-    ...anchoredCorpusLines.map((cl) => [cl]),
+  const scanSegLists: Array<{ visualLineIdx: number; segs: Array<{ text: string; cellIdx: number }> }> = [
+    ...lines.map((l, vIdx) => ({
+      visualLineIdx: vIdx,
+      segs:
+        l.line.cells.length > 1
+          ? [
+              ...l.line.cells.map((c, cIdx) => ({ text: normalizeOcrTaxKeywords(c.text.trim()), cellIdx: cIdx })),
+              { text: normalizeOcrTaxKeywords(l.line.fullText.trim()), cellIdx: -1 },
+            ]
+          : [{ text: normalizeOcrTaxKeywords(l.line.fullText.trim()), cellIdx: 0 }],
+    })),
+    ...anchoredCorpusLines.map((cl) => ({ visualLineIdx: -1, segs: [{ text: cl, cellIdx: -1 }] })),
   ]
 
   for (let i = 0; i < scanSegLists.length; i += 1) {
-    const segmentsToScan = scanSegLists[i]
-    const nextT = i + 1 < scanSegLists.length ? scanSegLists[i + 1][0] || '' : ''
+    const entry = scanSegLists[i]
+    const nextT = i + 1 < scanSegLists.length ? scanSegLists[i + 1].segs[0]?.text || '' : ''
     const windowTxt = scanSegLists
       .slice(i, i + 6)
-      .map((s) => s.join(' '))
+      .map((s) => s.segs[0]?.text || '')
       .join(' ')
     const windowNewline = scanSegLists
       .slice(i, i + 6)
-      .map((s) => s.join(' '))
+      .map((s) => s.segs[0]?.text || '')
       .join('\n')
 
-    for (const seg of segmentsToScan) {
+    for (const segObj of entry.segs) {
+      const seg = segObj.text
       if (!buyerCandidate) {
         const buyerLabel = seg.match(
           /(?:billed?\s*to|buyer(?:\s*name)?|a\/c\s*name|customer(?:\s*name)?|sold\s*to|party\s*name|received\s*from|paid\s*to|bill\s*to|^to\s*[,\.])\s*[:\-]?\s*(.*)$/i,
         )
         if (buyerLabel) {
-          const raw = cleanPartyName(buyerLabel[1]) || cleanPartyName(nextT)
-          if (raw && raw.length >= 2 && !/^(gstin|address|date|invoice|original|receiver|billed|at[\-\s]*post)/i.test(raw)) {
+          const inlineVal = segObj.cellIdx >= 0 || !/\bfrom\s*:/i.test(buyerLabel[1]) ? cleanPartyName(buyerLabel[1]) : ''
+          const raw = inlineVal || resolveSameColumnNext(entry.visualLineIdx, segObj.cellIdx, nextT)
+          if (raw && raw.length >= 2 && !/^(gstin|address|date|invoice|original|receiver|billed|at[\-\s]*post|from|shipping\s*to)/i.test(raw)) {
             buyerCandidate = raw
             const gms = extractGstinCandidates(windowTxt)
             if (gms[0]) buyerGstin = gms[0]
@@ -1445,7 +1563,7 @@ function extractSingleVoucherFromDocument(
       if (!consigneeName) {
         const consLabel = seg.match(/(?:shipped\s*to|consignee(?:\s*\(shipped\s*to\))?)\s*[:\-]?\s*(.*)$/i)
         if (consLabel) {
-          const rawCons = cleanPartyName(consLabel[1]) || cleanPartyName(nextT)
+          const rawCons = cleanPartyName(consLabel[1]) || resolveSameColumnNext(entry.visualLineIdx, segObj.cellIdx, nextT)
           if (rawCons && rawCons.length >= 2 && !/^shipped\s*to/i.test(rawCons)) {
             consigneeName = rawCons
             if (/\bURP\b/i.test(windowTxt)) consigneeGstin = 'URP (Unregistered)'
@@ -1461,17 +1579,19 @@ function extractSingleVoucherFromDocument(
         )
         if (sellerLabel) {
           let raw = cleanPartyName(sellerLabel[1])
+          if (!raw) {
+            raw = resolveSameColumnNext(entry.visualLineIdx, segObj.cellIdx, nextT)
+          }
           if (!raw || /^(delivery\s*challan|tax\s*invoice|local)$/i.test(raw)) {
-            // Skip "Delivery Challan" line immediately after "FROM :" to reach the actual company banner line
             for (let k = i + 1; k < Math.min(scanSegLists.length, i + 4); k += 1) {
-              const cand = cleanPartyName(scanSegLists[k][0] || '')
+              const cand = cleanPartyName(scanSegLists[k].segs[0]?.text || '')
               if (cand && !/^(delivery\s*challan|tax\s*invoice|local|page|original)/i.test(cand)) {
                 raw = cand
                 break
               }
             }
           }
-          if (raw && raw.length >= 2 && !/^(delivery\s*challan|tax\s*invoice|local)/i.test(raw)) {
+          if (raw && raw.length >= 2 && !/^(delivery\s*challan|tax\s*invoice|local|your\s*logo)/i.test(raw)) {
             sellerCandidate = raw
             const gms = extractGstinCandidates(windowTxt)
             if (gms[0]) sellerGstin = gms[0]
@@ -1481,13 +1601,16 @@ function extractSingleVoucherFromDocument(
     }
   }
 
-  // Fallback header scan around anchored corpus if seller still missing
+  // Fallback header scan around anchored corpus if seller still missing (only reject noisy fragments/placeholders)
   if (!sellerCandidate) {
     for (let i = 0; i < Math.min(anchoredCorpusLines.length, 8); i += 1) {
       const t = cleanPartyName(anchoredCorpusLines[i])
       if (
-        t.length >= 3 &&
-        !/^(tax\s*invoice|invoice|delivery\s*challan|purchase|credit\s*note|debit\s*note|receipt|payment|page|original|from|receiver|a\/c\s*name)/i.test(t) &&
+        t.length >= 5 &&
+        /[A-Za-z]{4,}/.test(t) &&
+        !/^(tax\s*invoice|invoice|delivery\s*challan|purchase|credit\s*note|debit\s*note|receipt|payment|page|original|from|receiver|a\/c\s*name|your\s*logo|all\s*ma)/i.test(
+          t,
+        ) &&
         (!buyerCandidate || !isSameCompany(t, buyerCandidate))
       ) {
         sellerCandidate = t
@@ -1526,7 +1649,7 @@ function extractSingleVoucherFromDocument(
       effectiveType = 'Purchase'
     } else if (matchesSeller && !matchesBuyer) {
       effectiveType = 'Sales'
-    } else if (!workspaceCompanyName || (!matchesSeller && !matchesBuyer && Boolean(sellerCandidate) && Boolean(buyerCandidate))) {
+    } else if (!workspaceCompanyName || (!matchesSeller && !matchesBuyer && Boolean(sellerCandidate || buyerCandidate))) {
       needsCompanyConfirmation = true
     }
   }
@@ -1599,13 +1722,22 @@ function extractSingleVoucherFromDocument(
   }
   v.gstRegistrationType = isChallan ? 'Unknown' : chosenGstin ? 'Regular' : 'Unregistered/Consumer'
 
-  // 5. Line Items (try coordinate tables + OCR table row text recovery; pick the richer complete set)
+  // 5. Line Items (prefer complete coordinate tables when populated, else richest fallback/OCR blob)
   const tblItems = extractLineItemsFromTables(doc.tables, 1, v.salesOrPurchaseLedger)
   const fallbackItems = extractLineItemsFallbackFromLines(lines, v.salesOrPurchaseLedger)
   const ocrBlobItems = extractLineItemsFromOcrTextBlob(fullCorpus, v.salesOrPurchaseLedger, isChallan)
-  const scoreItems = (arr: ExtractedLineItem[]) =>
-    arr.reduce((acc, li) => acc + (li.taxableAmount.value && li.rate.value ? 3 : li.billedQty.value ? 1 : 0), 0)
-  const bestCandidateItems = [tblItems, fallbackItems, ocrBlobItems].sort((a, b) => scoreItems(b) - scoreItems(a))[0] || []
+  const scoreItems = (arr: ExtractedLineItem[], bonus = 0) =>
+    arr.reduce(
+      (acc, li) =>
+        acc + (li.taxableAmount.value && li.rate.value && li.billedQty.value ? 4 : li.taxableAmount.value && li.rate.value ? 3 : li.billedQty.value ? 1 : 0),
+      0,
+    ) + bonus
+  const bestCandidateItems =
+    [
+      { arr: tblItems, score: scoreItems(tblItems, tblItems.length >= 2 ? 2 : 0) },
+      { arr: fallbackItems, score: scoreItems(fallbackItems, 0) },
+      { arr: ocrBlobItems, score: scoreItems(ocrBlobItems, 0) },
+    ].sort((a, b) => b.score - a.score)[0]?.arr || []
   v.lineItems = bestCandidateItems
 
   // 6. Financial Taxes & Totals (Skip Supplier Bank Block explicitly & reconcile candidates cleanly!)
@@ -1639,25 +1771,33 @@ function extractSingleVoucherFromDocument(
   const roundOffCands: number[] = []
   const grandTotalCands: number[] = []
 
-  let insideSupplierBankBlock = false
+  // Detect document currency from symbols/ISO codes
+  const dollarHits = (fullCorpus.match(/\$/g) || []).length + (fullCorpus.match(/\bUSD\b/gi) || []).length + (fullCorpus.match(/\bS(?=\d{2,5}\b)/g) || []).length
+  const inrHits = (fullCorpus.match(/₹/g) || []).length + (fullCorpus.match(/\b(?:INR|Rs\.?|Rupees|GSTIN)\b/gi) || []).length
+  if (dollarHits > inrHits) {
+    v.currency = 'USD'
+  }
+
+  let seenSummaryBoundary = false
+  let nextLineCouldBeLessAmt = false
   for (let i = 0; i < corpusLines.length; i += 1) {
     const rawLine = corpusLines[i]
-    const t = normalizeNumericOcrRow(rawLine)
-    if (/\b(?:our\s*bank\s*details|bank\s*details)\b/i.test(t) && !isChallan) {
-      insideSupplierBankBlock = true
-      continue
-    }
-    if (insideSupplierBankBlock) {
-      if (/\b(?:amount\s*in\s*words|gross\s*amount|amt\s*before\s*gst|sgst|cgst|net\s*amount|grand\s*total|hsn\s*\/\s*sac)\b/i.test(t)) {
-        insideSupplierBankBlock = false
-      } else {
-        continue
-      }
+    // Strip Bank Account / IFSC / GSTIN substrings inline rather than dropping multi-column summary lines
+    const safeLine = normalizeNumericOcrRow(rawLine)
+      .replace(/\b(?:a\/c|alc|acct?|account)\s*\.?\s*no\.?\s*[:\-]?\s*\d{6,20}\b/gi, ' ')
+      .replace(/\b(?:no|ifsc(?:\s*code)?(?:\s*no\.?)?)[\s:\-]*(?:hdfc|vcob|tmbl?|icici|sbi)?[\s:\-]*[a-z0-9\-]{5,18}\b/gi, ' ')
+      .replace(/\b(?:hdfc|vcob|tmbl?|icici|sbi)\s*[\s:\-]*[a-z0-9]{4,16}\b/gi, ' ')
+      .replace(/\b[A-Z]{4}[0O][A-Z0-9]{6}\b/g, ' ')
+      .replace(/\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}\b/g, ' ')
+    const t = safeLine
+
+    if (!isChallan && /\b(?:amount\s*in\s*words|rupe{1,2}s{1,2})\s*[:\-]/i.test(rawLine)) {
+      const parsedWords = wordsToNumberIndianOrWestern(rawLine.replace(/.*(?:amount\s*in\s*words|rupe{1,2}s{1,2})\s*[:\-]?/i, ''))
+      if (parsedWords && parsedWords > 0) wordsTotal = parsedWords
     }
 
-    if (!isChallan && /\bamount\s*in\s*words\b/i.test(rawLine)) {
-      const parsedWords = wordsToNumberIndianOrWestern(rawLine.replace(/.*amount\s*in\s*words\s*[:\-]?/i, ''))
-      if (parsedWords && parsedWords > 0) wordsTotal = parsedWords
+    if (/\b(?:sub\s*total|subtotal|taxable\s*(?:value|amount)|cgst|sgst|igst)\b/i.test(t)) {
+      seenSummaryBoundary = true
     }
 
     // Collect sample/handwritten notes cleanly
@@ -1666,7 +1806,7 @@ function extractSingleVoucherFromDocument(
         handwrittenNotes.push(`Handwritten sample note detected: "${rawLine}" (confirm meaning)`)
       }
     }
-    if (!isChallan && /\b(?:less|look\s*at\s*back|lalit\s*at\s*back)\b/i.test(rawLine) && !/\bother\s*less\b/i.test(rawLine)) {
+    if (!isChallan && /\b(?:look\s*at\s*back|lalit\s*at\s*back)\b/i.test(rawLine)) {
       if (!handwrittenNotes.some((h) => h.includes(rawLine))) {
         handwrittenNotes.push(`Handwritten annotation detected: "${rawLine}"`)
       }
@@ -1680,11 +1820,38 @@ function extractSingleVoucherFromDocument(
       continue
     }
 
-    const nums = extractAmountsOnText(t)
+    // Strip % / @ tax-rate percentages cleanly BEFORE parsing rupee tax amounts so "2.5%" NEVER becomes Rs 2.50!
+    const strippedPctText = t
+      .replace(/(\d+(?:\.\d{1,2})?)\s*%/g, ' ')
+      .replace(/\b(?:cgst|sgst|igst|utgst)\s*@\s*(\d+(?:\.\d{1,2})?)\b/gi, '$& ')
+    const taxCleanLine = t
+      .replace(/\b(\d+(?:\.\d{1,2})?)\s*%/g, ' ')
+      .replace(/\b(?:cgst|sgst|igst|utgst|disc(?:ount)?)\s*[@qQ]\s*\d+(?:\.\d{1,2})?\b/gi, (m) =>
+        m.replace(/[@qQ]\s*\d+(?:\.\d{1,2})?/, ' '),
+      )
+    // Require explicit @ or % to detect a tax percentage rate; never treat bare "SGST 59.35" amount as a rate!
+    const rateMatch = t.match(/\b(?:cgst|sgst|igst)\s*(?:@\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*%)/i)
+    const detectedLineRate = rateMatch ? parseAmount(rateMatch[1] || rateMatch[2]) : null
+
+    const nums = extractAmountsOnText(taxCleanLine).filter((n) => n < 100_000_000)
     const val = nums.length > 0 ? nums[nums.length - 1] : null
+
+    if (/\bless\s*[:\-].*\bdiscount\b/i.test(t) || /\bless\s*[:\-]\s*%?\s*discount\b/i.test(t)) {
+      nextLineCouldBeLessAmt = true
+      if (val !== null && val > 10) discAmtCands.push(val)
+      continue
+    }
+    if (nextLineCouldBeLessAmt) {
+      nextLineCouldBeLessAmt = false
+      if (val !== null && val > 5 && !/\b(total\s*taxable|add)\b/i.test(t)) {
+        discAmtCands.push(val)
+        continue
+      }
+    }
+
     if (val === null) continue
 
-    if (/\bgross\s*amount\b/i.test(t)) {
+    if (/\bgross\s*amount\b/i.test(strippedPctText)) {
       if (val > 0) grossCands.push(val)
     } else if (/\b(?:disc%-?amt|discount)\b/i.test(t)) {
       const pctMatch = t.match(/(\d+(?:\.\d+)?)\s*%/)
@@ -1695,23 +1862,32 @@ function extractSingleVoucherFromDocument(
         }
       }
       nums.filter((n) => n > 0 && n !== Number(pctMatch?.[1])).forEach((n) => discAmtCands.push(n))
-    } else if (/\b(?:amt\s*before\s*gst|sub\s*total|subtotal|taxable\s*(?:value|amount|amt)|assessable\s*value)\b/i.test(t)) {
+    } else if (/\b(?:amt\s*before\s*gst|sub\s*total|subtotal|taxable\s*(?:value|amount|amt)|assessable\s*value|value\s*for\s*goods)\b/i.test(t)) {
       if (val > 5) subCands.push(val)
     } else if (/\btotal\s*gst\s*tax\b|\btotal\s*gst\b/i.test(t)) {
       if (val > 0) totalTaxCands.push(val)
-    } else if (/\bcgst\s*amount\b/i.test(t) || (/\bcgst\b/i.test(t) && !/\b(sgst|igst|%)\b/i.test(t))) {
-      if (val > 0) cgstCands.push(val)
-    } else if (/\bsgst\s*amount\b/i.test(t) || (/\b(sgst|utgst)\b/i.test(t) && !/\b(cgst|%)\b/i.test(t))) {
-      if (val > 0) sgstCands.push(val)
+    } else if (/\bcgst\s*amount\b/i.test(t) || (/\bcgst\b/i.test(t) && !/\b(sgst|igst)\b/i.test(t))) {
+      if (detectedLineRate !== null && !cgstRatePct) cgstRatePct = detectedLineRate
+      if (val > 0 && (!cgstRatePct || Math.abs(val - cgstRatePct) > 0.01)) cgstCands.push(val)
+    } else if (/\bsgst\s*amount\b/i.test(t) || (/\b(sgst|utgst)\b/i.test(t) && !/\bcgst\b/i.test(t))) {
+      if (detectedLineRate !== null && !sgstRatePct) sgstRatePct = detectedLineRate
+      if (val > 0 && (!sgstRatePct || Math.abs(val - sgstRatePct) > 0.01)) sgstCands.push(val)
     } else if (/\bigst\s*amount\b/i.test(t) || (/\bigst\b/i.test(t) && !/\b(cgst|sgst)\b/i.test(t))) {
+      if (detectedLineRate !== null && !igstRatePct) igstRatePct = detectedLineRate
       igstCands.push(val)
     } else if (/\bcess\s*amount\b/i.test(t)) {
       cess = val
-    } else if (/\b(?:freight|shipping|delivery|packing|other\s*add)\b/i.test(t) && !/\bfree\b/i.test(t)) {
+    } else if (/\b(?:freight|shipping|delivery|packing|other\s*add)\b/i.test(t) && !/\bfree\b/i.test(t) && !/\bshipping\s*to\b/i.test(t)) {
       if (val > 0) freight = round2(freight + val)
-    } else if (/\bround\s*off\b/i.test(t)) {
-      if (Math.abs(val) <= 2.0) roundOffCands.push(val)
-    } else if (/\b(grand\s*total|net\s*amount|total\s*invoice\s*value|invoice\s*total|net\s*payable|final\s*amount|total\s*amount|amount\s*(?:received|paid))\b/i.test(t)) {
+    } else if (/\b(?:round\s*off|r\s*\/\s*o)\b/i.test(t)) {
+      const roNum = nums.find((n) => Math.abs(n) <= 5.0)
+      if (roNum !== undefined) roundOffCands.push(roNum)
+    } else if (
+      /\b(grand\s*total|net\s*amt|net\s*amount|total\s*invoice\s*value|invoice\s*total|net\s*payable|final\s*amount|total\s*amount|amount\s*(?:received|paid))\b/i.test(
+        t,
+      ) ||
+      (/^\s*total\b/i.test(t) && (seenSummaryBoundary || nums.length <= 2) && !/\btotal\s+\d+\s+\d+/i.test(t))
+    ) {
       if (val > 0) grandTotalCands.push(val)
     }
   }
@@ -1719,17 +1895,39 @@ function extractSingleVoucherFromDocument(
   // Reconcile GST decimal scales & arithmetic candidates safely
   const lineItemSum = round2(v.lineItems.reduce((s, li) => s + (li.taxableAmount.value || 0), 0))
   if (!isChallan) {
-    if (lineItemSum > 0) {
-      grossAmount = grossCands.find((g) => Math.abs(g - lineItemSum) <= 2) ?? grossCands[0] ?? lineItemSum
-    } else {
-      grossAmount = grossCands[0] ?? null
+    if (grandTotalCands.length > 0) {
+      grandTotal = wordsTotal
+        ? grandTotalCands.find((g) => Math.abs(g - wordsTotal!) <= 2) ?? wordsTotal
+        : grandTotalCands[grandTotalCands.length - 1]
+    } else if (wordsTotal) {
+      grandTotal = wordsTotal
     }
+
+    const preliminaryTaxSum = round2((cgstCands[0] || 0) + (sgstCands[0] || 0) + (igstCands[0] || 0))
+    const preDiscountSubMatch =
+      discAmtCands.length > 0 && grandTotal !== null
+        ? subCands.find((s) =>
+            discAmtCands.some((d) => Math.abs(s - d + preliminaryTaxSum - grandTotal!) <= 2.5),
+          )
+        : undefined
+    if (preDiscountSubMatch !== undefined) {
+      grossAmount = preDiscountSubMatch
+    } else {
+      const discountAnchor = grossCands[0] ?? subCands[0] ?? (lineItemSum > 0 ? lineItemSum : null)
+      if (lineItemSum > 0) {
+        grossAmount = grossCands.find((g) => Math.abs(g - lineItemSum) <= 2) ?? grossCands[0] ?? lineItemSum
+      } else {
+        grossAmount = grossCands[0] ?? null
+      }
+      void discountAnchor
+    }
+    const discountAnchor = grossAmount ?? subCands[0] ?? (lineItemSum > 0 ? lineItemSum : null)
     discountPct = discPctCands[0] ?? null
 
-    if (discAmtCands.length > 0 && grossAmount) {
+    if (discAmtCands.length > 0 && discountAnchor) {
       const normalizedDiscs = discAmtCands
-        .filter((d) => grossAmount! < 200 || d >= 5)
-        .flatMap((d) => (d > grossAmount! * 0.5 && d / 100 < grossAmount! * 0.6 ? [d, round2(d / 100)] : [d]))
+        .filter((d) => discountAnchor < 200 || d >= 5)
+        .flatMap((d) => (d > discountAnchor * 0.5 && d / 100 < discountAnchor * 0.6 ? [d, round2(d / 100)] : [d]))
       const pctPool = Array.from(
         new Set(
           discPctCands.flatMap((p) => (p > 60 && p <= 9900 ? [round2(p / 100)] : p > 0 && p <= 60 ? [p] : [])),
@@ -1739,27 +1937,33 @@ function extractSingleVoucherFromDocument(
       let matchedPct: number | null = pctPool[0] ?? null
       let bestDisc: number | null = null
       for (const p of pctPool) {
-        const match = normalizedDiscs.find((d) => Math.abs(d - (grossAmount! * p) / 100) <= 2.5)
+        const match = normalizedDiscs.find((d) => Math.abs(d - (discountAnchor * p) / 100) <= 2.5)
         if (match !== undefined) {
           matchedPct = p
           bestDisc = match
           break
         }
       }
-      if (bestDisc === null && subCands.length > 0) {
+      if (bestDisc === null && subCands.length > 0 && grossAmount) {
         const subCand = subCands.find((s) => s > grossAmount! * 0.4 && s < grossAmount!)
         if (subCand !== undefined) {
           const impliedDisc = round2(grossAmount - subCand)
           bestDisc = normalizedDiscs.find((d) => Math.abs(d - impliedDisc) <= 2.5) ?? null
         }
       }
+      if (bestDisc === null && grossAmount !== null && grandTotal !== null) {
+        const impliedFromGrandTotal = round2(grossAmount + preliminaryTaxSum - grandTotal)
+        if (impliedFromGrandTotal > 0 && impliedFromGrandTotal < grossAmount * 0.75) {
+          bestDisc = normalizedDiscs.find((d) => Math.abs(d - impliedFromGrandTotal) <= 2.5) ?? null
+        }
+      }
       if (bestDisc === null && pctPool.length === 0) {
-        bestDisc = normalizedDiscs.find((d) => d > 0 && d < grossAmount! * 0.75) ?? null
+        bestDisc = normalizedDiscs.find((d) => d > 0 && d < discountAnchor * 0.75) ?? null
       }
       if (matchedPct !== null) discountPct = matchedPct
       if (bestDisc !== null) {
         discount = round2(Math.abs(bestDisc))
-      } else if (discountPct && discountPct > 0 && discountPct <= 60) {
+      } else if (discountPct && discountPct > 0 && discountPct <= 60 && grossAmount) {
         discount = round2((grossAmount * discountPct) / 100)
       }
     } else if (grossAmount && discPctCands.length > 0) {
@@ -1791,7 +1995,7 @@ function extractSingleVoucherFromDocument(
     if (grandTotalCands.length > 0) {
       grandTotal = wordsTotal
         ? grandTotalCands.find((g) => Math.abs(g - wordsTotal!) <= 2) ?? wordsTotal
-        : grandTotalCands[0]
+        : grandTotalCands[grandTotalCands.length - 1]
     } else if (wordsTotal) {
       grandTotal = wordsTotal
     }
@@ -2278,10 +2482,13 @@ function extractBankStatementDocument(doc: SegmentedDocument): {
       }
 
       const balance = balCol >= 0 ? parseAmount(row[balCol]) : null
-      // Normalize OCR ".26" read as integer "26" using running balance difference check!
-      if (credit !== null && credit >= 10 && transactions.length > 0 && balance !== null) {
-        const prevBal = transactions[transactions.length - 1].balance
-        if (prevBal !== null && Math.abs(round2(prevBal + credit / 100) - balance) <= 0.02) {
+      // Normalize OCR ".26" / "4.23" read as integer "26" / "423" using running balance difference check!
+      const prevBalForFix = transactions.length > 0 ? transactions[transactions.length - 1].balance : openingBalance
+      if (prevBalForFix !== null && balance !== null) {
+        if (debit !== null && debit >= 10 && Math.abs(round2(prevBalForFix - debit / 100) - balance) <= 0.02) {
+          debit = round2(debit / 100)
+        }
+        if (credit !== null && credit >= 10 && Math.abs(round2(prevBalForFix + credit / 100) - balance) <= 0.02) {
           credit = round2(credit / 100)
         }
       }
@@ -2855,13 +3062,30 @@ export function extractAccountingDataFromDocument(
   }
 }
 
+function stableHexDigest64(input: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  let h3 = 0x85ebca6b
+  let h4 = 0xc2b2ae35
+  for (let i = 0; i < input.length; i += 1) {
+    const c = input.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0
+    h2 = Math.imul(h2 ^ (c + i), 0x01000193) >>> 0
+    h3 = Math.imul(h3 ^ (c ^ 0x5a), 0x85ebca6b) >>> 0
+    h4 = Math.imul(h4 ^ ((c << 3) + i), 0xc2b2ae35) >>> 0
+  }
+  return (
+    h1.toString(16).padStart(8, '0') +
+    h2.toString(16).padStart(8, '0') +
+    h3.toString(16).padStart(8, '0') +
+    h4.toString(16).padStart(8, '0')
+  )
+}
+
 export function buildVoucherFingerprintHash(v: ExtractedVoucherDraft): string {
   const normParty = (v.partyLedgerName.value || v.partyName.value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const normNum = (v.voucherNumber.value || '').toLowerCase().replace(/[^a-z0-9]/g, '')
   const normDate = (v.voucherDate.value || '').trim()
   const total = v.grandTotal.value !== null ? round2(v.grandTotal.value).toFixed(2) : '0.00'
-  return crypto
-    .createHash('sha256')
-    .update(`${v.voucherType}|${normParty}|${normNum}|${normDate}|${total}`)
-    .digest('hex')
+  return stableHexDigest64(`${v.voucherType}|${normParty}|${normNum}|${normDate}|${total}`)
 }

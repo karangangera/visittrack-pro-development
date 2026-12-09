@@ -1,21 +1,21 @@
 import crypto from 'node:crypto'
-import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import * as XLSX from 'xlsx'
+import { detectFileTypeByContent, type DetectedFileType } from '@/lib/convert-to-excel'
+import { ocrBufferAdaptive, withSharedOcrWorker } from '@/lib/tally/node-ocr'
 import {
   buildVisualLines,
-  DetectedFileType,
-  detectFileTypeByContent,
-  ExtractedSheet,
   extractStructuredTablesFromPage,
+  linesFromRawText,
+  normalizeGridToSheet,
   parseDelimitedText,
-  PositionedItem,
-  VisualLine,
-} from '@/lib/convert-to-excel'
-import { cropAndZoomCanvasRegion, generatePreprocessedVariants } from '@/lib/tally/image-preprocessor'
+  type ExtractedSheet,
+  type PositionedItem,
+  type VisualLine,
+} from '@/lib/tally/table-reconstructor'
 
 export type ExtractedPageArtifact = {
   pageNumber: number
@@ -51,269 +51,6 @@ function decodeXmlEntities(str: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-}
-
-async function renderImageBufferWithRotation(
-  imageBuffer: Buffer,
-  rotateDeg: 0 | 90 | 180 | 270,
-  enhanceContrast: boolean,
-): Promise<Buffer> {
-  const { createCanvas, loadImage } = await import('@napi-rs/canvas')
-
-  const isTiff =
-    imageBuffer.length >= 4 &&
-    ((imageBuffer[0] === 0x49 && imageBuffer[1] === 0x49 && imageBuffer[2] === 0x2a && imageBuffer[3] === 0x00) ||
-      (imageBuffer[0] === 0x4d && imageBuffer[1] === 0x4d && imageBuffer[2] === 0x00 && imageBuffer[3] === 0x2a))
-
-  let srcCanvas: import('@napi-rs/canvas').Canvas
-  if (isTiff) {
-    const utifMod = await import('utif')
-    const UTIF = ((utifMod as unknown as { default?: typeof utifMod }).default ?? utifMod) as typeof utifMod
-    const ifds = UTIF.decode(imageBuffer)
-    if (!ifds || ifds.length === 0) throw new Error('Could not decode TIFF image.')
-    UTIF.decodeImage(imageBuffer, ifds[0])
-    const rgba = UTIF.toRGBA8(ifds[0])
-    const srcW = Math.max(1, ifds[0].width)
-    const srcH = Math.max(1, ifds[0].height)
-    srcCanvas = createCanvas(srcW, srcH)
-    const rawCtx = srcCanvas.getContext('2d')
-    const imgData = rawCtx.createImageData(srcW, srcH)
-    imgData.data.set(rgba)
-    rawCtx.putImageData(imgData, 0, 0)
-  } else {
-    let img
-    try {
-      img = await loadImage(imageBuffer)
-    } catch {
-      throw new Error('Could not decode image. Ensure it is a valid JPG, PNG, WEBP, BMP, TIFF, or AVIF file.')
-    }
-    const srcW = Math.max(1, img.width)
-    const srcH = Math.max(1, img.height)
-    const scale = srcW < 1400 ? Math.min(3.8, 2200 / srcW) : srcW > 2800 ? 2800 / srcW : 1
-    const w = Math.round(srcW * scale)
-    const h = Math.round(srcH * scale)
-    srcCanvas = createCanvas(w, h)
-    const sctx = srcCanvas.getContext('2d')
-    sctx.fillStyle = '#FFFFFF'
-    sctx.fillRect(0, 0, w, h)
-    sctx.drawImage(img, 0, 0, w, h)
-  }
-
-  if (enhanceContrast) {
-    const sctx = srcCanvas.getContext('2d')
-    const imgData = sctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height)
-    const d = imgData.data
-    for (let i = 0; i < d.length; i += 4) {
-      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
-      // High-contrast luminance boost preserving legible midtones
-      const stretched = lum < 95 ? Math.max(0, lum * 0.45) : lum > 185 ? 255 : ((lum - 95) / 90) * 255
-      const v = Math.max(0, Math.min(255, Math.round(stretched)))
-      d[i] = v
-      d[i + 1] = v
-      d[i + 2] = v
-    }
-    sctx.putImageData(imgData, 0, 0)
-  }
-
-  if (rotateDeg === 0) {
-    return srcCanvas.toBuffer('image/png')
-  }
-
-  const swap = rotateDeg === 90 || rotateDeg === 270
-  const outW = swap ? srcCanvas.height : srcCanvas.width
-  const outH = swap ? srcCanvas.width : srcCanvas.height
-  const outCanvas = createCanvas(outW, outH)
-  const octx = outCanvas.getContext('2d')
-  octx.fillStyle = '#FFFFFF'
-  octx.fillRect(0, 0, outW, outH)
-  octx.translate(outW / 2, outH / 2)
-  octx.rotate((rotateDeg * Math.PI) / 180)
-  octx.drawImage(srcCanvas, -srcCanvas.width / 2, -srcCanvas.height / 2)
-  return outCanvas.toBuffer('image/png')
-}
-
-async function runOcrWithWorker(
-  worker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>,
-  pngBuffer: Buffer,
-): Promise<{ items: PositionedItem[]; rawText: string; avgConfidence: number; validWordCount: number }> {
-  const result = await worker.recognize(pngBuffer, {}, { tsv: true })
-  const tsv = result.data.tsv || ''
-  const items: PositionedItem[] = []
-  let confSum = 0
-  let confCount = 0
-  let alphaNumWords = 0
-
-  for (const line of tsv.split(/\r?\n/).slice(1)) {
-    const cols = line.split('\t')
-    if (cols.length >= 12 && cols[0] === '5') {
-      const text = cols[11]?.trim()
-      if (!text) continue
-      const conf = Number(cols[10])
-      if (Number.isFinite(conf) && conf >= 0) {
-        confSum += conf
-        confCount += 1
-      }
-      if (/[A-Za-z0-9]{2,}/.test(text)) {
-        alphaNumWords += 1
-      }
-      items.push({
-        x: Number(cols[6]) || 0,
-        y: Number(cols[7]) || 0,
-        width: Number(cols[8]) || 10,
-        height: Number(cols[9]) || 12,
-        text,
-      })
-    }
-  }
-
-  const avgConfidence = confCount > 0 ? Math.round((confSum / confCount) * 10) / 10 : Number(result.data.confidence || 0)
-  return { items, rawText: result.data.text || '', avgConfidence, validWordCount: alphaNumWords }
-}
-
-async function ocrSmartWithOrientation(
-  imageBuffer: Buffer,
-  sharedWorker?: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>>,
-  isScannedPdf = false,
-): Promise<{
-  items: PositionedItem[]
-  rawText: string
-  supplementalText: string
-  avgConfidence: number
-  rotationDeg: number
-}> {
-  const { createWorker } = await import('tesseract.js')
-  const ownWorker = !sharedWorker
-  const worker =
-    sharedWorker ??
-    (await createWorker('eng', 1, {
-      cachePath: path.join(os.tmpdir(), 'visittrack-ocr-models'),
-      logger: () => {},
-      errorHandler: () => {},
-    }))
-
-  try {
-    const scoreRun = (r: { avgConfidence: number; validWordCount: number }) =>
-      r.validWordCount * 1.8 + r.avgConfidence * 0.75
-
-    // Scanned PDFs are already upright crisp bitmaps: run balanced/high-DPI pass cleanly
-    if (isScannedPdf) {
-      const png0 = await renderImageBufferWithRotation(imageBuffer, 0, false)
-      let best = await runOcrWithWorker(worker, png0)
-      if (best.avgConfidence < 72) {
-        const enh = await renderImageBufferWithRotation(imageBuffer, 0, true)
-        const cand = await runOcrWithWorker(worker, enh)
-        if (scoreRun(cand) > scoreRun(best)) best = cand
-      }
-      return {
-        items: best.items,
-        rawText: best.rawText,
-        supplementalText: '',
-        avgConfidence: Math.max(0, Math.min(100, Math.round(best.avgConfidence))),
-        rotationDeg: 0,
-      }
-    }
-
-    // Camera photos / scans: compare clean smooth grayscale upscale vs adaptive illumination + ink-boost
-    const smoothPng = await renderImageBufferWithRotation(imageBuffer, 0, false)
-    let best = await runOcrWithWorker(worker, smoothPng)
-    let bestDeg: 0 | 90 | 180 | 270 = 0
-    const extraTexts: string[] = [best.rawText]
-
-    const variants0 = await generatePreprocessedVariants(imageBuffer, 0)
-    const primaryRun = await runOcrWithWorker(worker, variants0.primary.pngBuffer)
-    extraTexts.push(primaryRun.rawText)
-    if (scoreRun(primaryRun) > scoreRun(best)) {
-      best = primaryRun
-    }
-
-    if (best.avgConfidence < 78 || best.validWordCount < 45) {
-      const gridRun = await runOcrWithWorker(worker, variants0.gridClean.pngBuffer)
-      extraTexts.push(gridRun.rawText)
-      if (scoreRun(gridRun) > scoreRun(best)) {
-        best = gridRun
-      }
-
-      const inkRun = await runOcrWithWorker(worker, variants0.inkBoost.pngBuffer)
-      extraTexts.push(inkRun.rawText)
-      if (scoreRun(inkRun) > scoreRun(best)) {
-        best = inkRun
-      }
-
-      // Multi-column zone sweep (header, parties, item lines, totals) at 1.8x balanced contrast prevents cross-column interleaving
-      const { PSM } = await import('tesseract.js')
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK })
-      const zones = [
-        { x: 0.0, y: 0.0, w: 1.0, h: 0.25 }, // top letterhead & document title
-        { x: 0.0, y: 0.12, w: 0.56, h: 0.36 }, // upper-left party & consignee block
-        { x: 0.44, y: 0.12, w: 0.56, h: 0.34 }, // upper-right doc no / date / transport
-        { x: 0.02, y: 0.26, w: 0.96, h: 0.32 }, // middle inventory / line items band
-        { x: 0.48, y: 0.48, w: 0.52, h: 0.32 }, // lower-right tax & total summary box
-      ]
-      for (const z of zones) {
-        try {
-          const zPng = await cropAndZoomCanvasRegion(variants0.canvas, z, 1.8, 'balanced')
-          const zRes = await worker.recognize(zPng)
-          if (zRes.data.text?.trim()) extraTexts.push(zRes.data.text.trim())
-        } catch {
-          // ignore micro-crop failures
-        }
-      }
-      await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO })
-    }
-
-    // Check coarse 90/270/180 rotations when upright text lacks standard keywords or has very few valid words
-    const hasReadableHeaderWords = /\b(?:invoice|bill|total|amount|date|gst|challan|statement|receipt|payment|ledger|balance)\b/i.test(
-      best.rawText,
-    )
-    if (!hasReadableHeaderWords || best.validWordCount < 28 || (best.avgConfidence < 46 && best.validWordCount < 55)) {
-      const rotations: Array<90 | 270 | 180> = [90, 270, 180]
-      for (const deg of rotations) {
-        const rotPng = await renderImageBufferWithRotation(imageBuffer, deg, false)
-        const cand = await runOcrWithWorker(worker, rotPng)
-        if (scoreRun(cand) > scoreRun(best) + 10) {
-          best = cand
-          bestDeg = deg
-        }
-        if (best.avgConfidence >= 72 && best.validWordCount >= 22) break
-      }
-    }
-
-    return {
-      items: best.items,
-      rawText: best.rawText,
-      supplementalText: extraTexts.filter(Boolean).join('\n'),
-      avgConfidence: Math.max(0, Math.min(100, Math.round(best.avgConfidence))),
-      rotationDeg: bestDeg,
-    }
-  } finally {
-    if (ownWorker) {
-      await worker.terminate()
-    }
-  }
-}
-
-function linesFromRawText(rawText: string): VisualLine[] {
-  const rows = rawText
-    .split(/\r?\n/)
-    .map((l) => l.trimEnd())
-    .filter((l) => l.trim().length > 0)
-
-  return rows.map((lineText, idx) => {
-    const parts = lineText.split(/\s{2,}|\t+/).filter((p) => p.trim().length > 0)
-    let curX = 10
-    const cells = parts.map((p) => {
-      const w = Math.max(20, p.length * 6)
-      const cell = { x: curX, endX: curX + w, text: p.trim() }
-      curX += w + 18
-      return cell
-    })
-    return {
-      y: (idx + 1) * 16,
-      height: 12,
-      fullText: lineText.trim(),
-      cells: cells.length > 0 ? cells : [{ x: 10, endX: 200, text: lineText.trim() }],
-    }
-  })
 }
 
 function gridToVisualLines(grid: unknown[][]): VisualLine[] {
@@ -542,82 +279,96 @@ async function extractPdfPages(buffer: Buffer): Promise<ExtractedPageArtifact[]>
     disableFontFace: true,
     verbosity: 0,
   })
-  const doc = await loadingTask.promise
+  let doc: Awaited<typeof loadingTask.promise>
+  try {
+    doc = await loadingTask.promise
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : ''
+    if (/password/i.test(msg) || (err as { name?: string })?.name === 'PasswordException') {
+      throw new Error('This PDF is password-protected. Unlock the PDF first and upload again.')
+    }
+    throw new Error('Could not read the PDF structure. The file may be corrupted or unsupported.')
+  }
+
   const pages: ExtractedPageArtifact[] = []
-  let sharedOcrWorker: Awaited<ReturnType<(typeof import('tesseract.js'))['createWorker']>> | null = null
+  const scannedTasks: Array<{ pageNumber: number; pngBuf: Buffer }> = []
 
   try {
+    const { createCanvas } = await import('@napi-rs/canvas')
     for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
       const page = await doc.getPage(pageNum)
-      const viewport = page.getViewport({ scale: 1.0 })
-      const textContent = await page.getTextContent()
+      try {
+        const viewport = page.getViewport({ scale: 1.0 })
+        const textContent = await page.getTextContent()
 
-      const items: PositionedItem[] = []
-      for (const rawItem of textContent.items) {
-        if ('str' in rawItem && rawItem.str.trim()) {
-          const tx = rawItem.transform
-          items.push({
-            text: rawItem.str,
-            x: tx[4],
-            y: viewport.height - tx[5],
-            width: rawItem.width || rawItem.str.length * 5,
-            height: rawItem.height || Math.abs(tx[3]) || 11,
+        const items: PositionedItem[] = []
+        for (const rawItem of textContent.items) {
+          if ('str' in rawItem && rawItem.str.trim()) {
+            const tx = rawItem.transform
+            items.push({
+              text: rawItem.str,
+              x: tx[4],
+              y: viewport.height - tx[5],
+              width: rawItem.width || rawItem.str.length * 5,
+              height: rawItem.height || Math.abs(tx[3]) || 11,
+            })
+          }
+        }
+
+        const totalChars = items.reduce((sum, i) => sum + i.text.trim().length, 0)
+        if (totalChars >= 16) {
+          const textLines = buildVisualLines(items)
+          const tables = extractStructuredTablesFromPage(items, pageNum)
+          pages.push({
+            pageNumber: pageNum,
+            textLines,
+            fullText: textLines.map((l) => l.fullText).join('\n'),
+            tables,
+            ocrConfidence: null,
+            rotationAppliedDeg: 0,
+            isTabularSource: false,
           })
+        } else {
+          // Balanced 2.2x DPI (~1350-1650px wide) keeps decimal points crisp at ~40% less pixel area than 2.8x
+          const dpiScale = viewport.width < 850 ? 2.2 : 1.7
+          const renderViewport = page.getViewport({ scale: dpiScale })
+          const canvas = createCanvas(Math.ceil(renderViewport.width), Math.ceil(renderViewport.height))
+          const ctx = canvas.getContext('2d')
+          ctx.fillStyle = '#FFFFFF'
+          ctx.fillRect(0, 0, canvas.width, canvas.height)
+          await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport: renderViewport }).promise
+          const pngBuf = canvas.toBuffer('image/png')
+          canvas.width = 0
+          canvas.height = 0
+          scannedTasks.push({ pageNumber: pageNum, pngBuf })
+        }
+      } finally {
+        if (typeof (page as { cleanup?: () => void }).cleanup === 'function') {
+          (page as { cleanup: () => void }).cleanup()
         }
       }
+    }
 
-      const totalChars = items.reduce((sum, i) => sum + i.text.trim().length, 0)
-      if (totalChars >= 16) {
-        const textLines = buildVisualLines(items)
-        const tables = extractStructuredTablesFromPage(items, pageNum)
-        pages.push({
-          pageNumber: pageNum,
-          textLines,
-          fullText: textLines.map((l) => l.fullText).join('\n'),
-          tables,
-          ocrConfidence: null,
-          rotationAppliedDeg: 0,
-          isTabularSource: false,
-        })
-      } else {
-        // Scanned PDF page: render at high DPI (2.8x for standard letter/A4) so decimals & punctuation decode crisply
-        const { createCanvas } = await import('@napi-rs/canvas')
-        const dpiScale = viewport.width < 850 ? 2.8 : 2.1
-        const renderViewport = page.getViewport({ scale: dpiScale })
-        const canvas = createCanvas(Math.ceil(renderViewport.width), Math.ceil(renderViewport.height))
-        const ctx = canvas.getContext('2d')
-        ctx.fillStyle = '#FFFFFF'
-        ctx.fillRect(0, 0, canvas.width, canvas.height)
-        await page.render({ canvasContext: ctx as unknown as CanvasRenderingContext2D, viewport: renderViewport }).promise
-        const pngBuf = canvas.toBuffer('image/png')
-
-        if (!sharedOcrWorker) {
-          const { createWorker } = await import('tesseract.js')
-          sharedOcrWorker = await createWorker('eng', 1, {
-            cachePath: path.join(os.tmpdir(), 'visittrack-ocr-models'),
-            logger: () => {},
-            errorHandler: () => {},
+    if (scannedTasks.length > 0) {
+      await withSharedOcrWorker(async (worker) => {
+        for (const task of scannedTasks) {
+          const ocr = await ocrBufferAdaptive(task.pngBuf, { isScannedPdf: true, worker })
+          const textLines = ocr.items.length > 0 ? buildVisualLines(ocr.items) : linesFromRawText(ocr.rawText)
+          const tables = ocr.items.length > 0 ? extractStructuredTablesFromPage(ocr.items, task.pageNumber) : []
+          pages.push({
+            pageNumber: task.pageNumber,
+            textLines,
+            fullText: textLines.length > 0 ? textLines.map((l) => l.fullText).join('\n') : ocr.rawText.trim(),
+            tables,
+            ocrConfidence: ocr.avgConfidence,
+            rotationAppliedDeg: ocr.rotationDeg,
+            isTabularSource: false,
           })
         }
-        const ocr = await ocrSmartWithOrientation(pngBuf, sharedOcrWorker, true)
-        const textLines = ocr.items.length > 0 ? buildVisualLines(ocr.items) : linesFromRawText(ocr.rawText)
-        const tables = ocr.items.length > 0 ? extractStructuredTablesFromPage(ocr.items, pageNum) : []
-
-        pages.push({
-          pageNumber: pageNum,
-          textLines,
-          fullText: textLines.length > 0 ? textLines.map((l) => l.fullText).join('\n') : ocr.rawText.trim(),
-          tables,
-          ocrConfidence: ocr.avgConfidence,
-          rotationAppliedDeg: ocr.rotationDeg,
-          isTabularSource: false,
-        })
-      }
+      })
+      pages.sort((a, b) => a.pageNumber - b.pageNumber)
     }
   } finally {
-    if (sharedOcrWorker) {
-      await sharedOcrWorker.terminate()
-    }
     if (typeof (doc as { destroy?: () => Promise<void> }).destroy === 'function') {
       await (doc as { destroy: () => Promise<void> }).destroy()
     } else if (typeof loadingTask.destroy === 'function') {
@@ -629,7 +380,7 @@ async function extractPdfPages(buffer: Buffer): Promise<ExtractedPageArtifact[]>
 }
 
 async function extractImagePages(buffer: Buffer): Promise<ExtractedPageArtifact[]> {
-  const ocr = await ocrSmartWithOrientation(buffer, undefined, false)
+  const ocr = await ocrBufferAdaptive(buffer, { isScannedPdf: false })
   const textLines = ocr.items.length > 0 ? buildVisualLines(ocr.items) : linesFromRawText(ocr.rawText)
   const tables = ocr.items.length > 0 ? extractStructuredTablesFromPage(ocr.items, 1) : []
   return [

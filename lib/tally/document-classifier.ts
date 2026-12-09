@@ -165,11 +165,21 @@ export function classifySegmentedDocument(
       lower,
     )
 
-  if (/\b(delivery\s+challan|challan\s*no|please\s+receive\s+the\s+following\s+goods)\b/i.test(lower) && !hasGstInvoiceBlock) {
+  if (
+    /\b(delivery\s+challan|please\s+receive\s+the\s+following\s+goods)\b/i.test(lower) &&
+    !/\blabour\s+bill\b|\bjob\s*work\s+bill\b/i.test(lower) &&
+    !hasGstInvoiceBlock
+  ) {
     add(
       /\bjob\s*work\b/i.test(lower.slice(0, 900)) ? 'JOB_WORK_CHALLAN' : 'DELIVERY_CHALLAN',
       88,
       'Detected Delivery Challan / goods movement document without GST tax-invoice breakdown.',
+    )
+  } else if (/\bchallan\s*no\b/i.test(lower) && !hasGstInvoiceBlock && !/\b(labour\s+bill|job\s*work|sgst|cgst|igst|invoice)\b/i.test(lower)) {
+    add(
+      /\bjob\s*work\b/i.test(lower.slice(0, 900)) ? 'JOB_WORK_CHALLAN' : 'DELIVERY_CHALLAN',
+      78,
+      'Detected Challan movement document.',
     )
   }
   if (/\bstock\s+journal\b|\bconsumption\b.*\bproduction\b|\binter[\-\s]*godown\b/i.test(lower)) {
@@ -206,43 +216,77 @@ export function classifySegmentedDocument(
     add('EXPENSE_STATEMENT', 76, 'Detected Expense Statement / Claim register.')
   }
 
-  // 4. INVOICES: SALES vs PURCHASE DISAMBIGUATION
+  // 4. INVOICES & LABOUR BILLS: SALES vs PURCHASE DISAMBIGUATION
   const isPos = /\bpos\s+invoice\b|\bcash\s+tendered\b|\bpoint\s+of\s+sale\b|\bretail\s+receipt\b/i.test(lower.slice(0, 800))
   const isExport = /\bexport\s+invoice\b|\bshipping\s+bill\b|\bport\s+of\s+loading\b|\bport\s+code\b|\blut\b/i.test(lower)
+  const isLabourBill =
+    (/\b(labour\s+bill|job\s*work\s+bill|job\s*work)\b/i.test(lower) || /\blabour\b[\s\S]{0,24}\bbill\b/i.test(lower.slice(0, 600))) &&
+    !/\bdelivery\s+challan\b/i.test(lower.slice(0, 500))
+  const hasBilledFromPair = /\bbilled?\s*to\b/i.test(lower) && /\bfrom\s*:/i.test(lower)
+  const hasTableAmountCue =
+    (/\b(item|particulars|description)\b/i.test(lower) && /\b(qty|quantity|rate|price)\b/i.test(lower) && /\b(amount|total)\b/i.test(lower)) ||
+    /\b(hsn|sac|cgst|sgst|igst|sgst%|cgst%|bale\s*no|design\s*no)\b/i.test(lower)
   const hasInvoiceCue =
+    isLabourBill ||
+    hasBilledFromPair ||
     /\b(tax\s+invoice|gst\s+invoice|retail\s+invoice|commercial\s+invoice|proforma|invoice\s*no|inv\s*no|bill\s*no|bill\s+of\s+supply|amt\s*before\s*gst|sgst\s*amount|cgst\s*amount|total\s*gst\s*tax|gross\s*amount|irn\s*no)\b/i.test(
       lower,
     ) ||
-    (/\b(qty|quantity|rate|hsn|sac|cgst|sgst|igst|sgst%|cgst%|bale\s*no|design\s*no)\b/i.test(lower) &&
-      (hasInvoiceTotals || /\bnet\s*amount\b|\bround\s*off\b/i.test(lower)))
+    (/(^|\n)\s*invoice\b/i.test(text) && (hasTableAmountCue || /\bno\.?\s*\d{3,}\b/i.test(lower))) ||
+    (hasTableAmountCue && (hasInvoiceTotals || /\bnet\s*amt\b|\bnet\s*amount\b|\bround\s*off\b|\btotal\s+[$₹]?\s*\d/i.test(lower)))
 
   if (hasInvoiceCue) {
     let salesScore = 54
-    let purchaseScore = 52
+    let purchaseScore = isLabourBill ? 64 : 52
 
     const headerChunk = lower.slice(0, 1400)
     if (/\bpurchase\s+(invoice|bill|voucher|register|entry)\b|\bvendor\s+bill\b|\bsupplier\s+bill\b|\binward\s+supply\b/i.test(headerChunk)) {
       purchaseScore += 45
       reasons.push('Explicit Purchase Bill / Vendor Bill terminology found in header.')
     }
+    if (isLabourBill) {
+      reasons.push('Detected Labour Bill / Job Work billing header.')
+    }
     if (/\b(sales\s+invoice|sales\s+register|tax\s+invoice\s+issued|outward\s+supply)\b/i.test(headerChunk)) {
       salesScore += 30
       reasons.push('Explicit Sales Invoice / Outward Supply terminology found.')
     }
-    if (/\b(billed\s+to|buyer|rec[ei]+ver|customer\s+name|sold\s+to|ship\s+to|shipped\s+to|consignee|a\/c\s*name)\b/i.test(lower)) {
+    if (/\b(billed\s+to|billed?\s*to|buyer|rec[ei]+ver|customer\s+name|sold\s+to|ship\s+to|shipped\s+to|consignee|a\/c\s*name|m\/s\.?)\b/i.test(lower)) {
       // Compare workspace company name against top seller block vs buyer/billed-to block
       const wsNorm = normalizeName(ctx.workspaceCompanyName)
       if (wsNorm && wsNorm.length >= 3) {
         const wsTokens = wsNorm.split(' ').filter((w) => w.length >= 3)
         const billedBlockMatch = lower.match(
-          /(?:billed?\s*to|rec[ei]+ver|buyer|customer|sold\s*to|ship\s*to|consignee|a\/c\s*name)[\s\S]{0,220}/i,
+          /(?:billed?\s*to|rec[ei]+ver|buyer|customer|sold\s*to|ship\s*to|consignee|a\/c\s*name|m\/s\.?)[\s\S]{0,260}/i,
         )
-        const sellerTop = lower.slice(0, 450)
-        const sellerBottom = lower.match(/for\s*,\s*([^\n]{3,60})/i)?.[1] || ''
+        const sellerTop = lower.slice(0, 480)
+        const sellerBottom = lower.match(/for\s*[,:\.]\s*([^\n]{3,60})/i)?.[1] || ''
+
+        const bigramsMatch = (a: string, b: string) => {
+          if (a.length < 4 || b.length < 4) return false
+          const bgA = new Map<string, number>()
+          for (let i = 0; i < a.length - 1; i += 1) bgA.set(a.slice(i, i + 2), (bgA.get(a.slice(i, i + 2)) || 0) + 1)
+          let hits = 0
+          for (let i = 0; i < b.length - 1; i += 1) {
+            const k = b.slice(i, i + 2)
+            const c = bgA.get(k) || 0
+            if (c > 0) { hits += 1; bgA.set(k, c - 1) }
+          }
+          return (2 * hits) / (a.length + b.length - 2) >= 0.62
+        }
 
         const matchTokens = (block: string) => {
           const nb = normalizeName(block)
-          return nb.includes(wsNorm) || (wsTokens.length >= 2 && wsTokens.filter((t) => nb.includes(t)).length >= 2)
+          if (nb.includes(wsNorm)) return true
+          if (wsTokens.length === 0) return false
+          const nbWords = nb.split(/\s+/).filter((w) => w.length >= 3)
+          let hits = 0
+          for (const t of wsTokens) {
+            if (nbWords.some((w) => w === t || (w.length >= 5 && t.length >= 5 && bigramsMatch(w, t)))) {
+              hits += 1
+            }
+          }
+          return hits >= Math.min(2, wsTokens.length)
         }
 
         if (billedBlockMatch && matchTokens(billedBlockMatch[0])) {
@@ -265,6 +309,8 @@ export function classifySegmentedDocument(
       add('RETAIL_POS_INVOICE', salesScore + 15, 'Detected POS / Cash-Tendered Retail Invoice.')
     } else if (isExport) {
       add('EXPORT_INVOICE', salesScore + 12, 'Detected Export Invoice / Shipping Bill / Port fields.')
+    } else if (isLabourBill) {
+      add('LABOUR_BILL', Math.max(purchaseScore, salesScore, 78), 'Detected Labour Bill / Job Work Service Invoice.')
     } else if (purchaseScore > salesScore) {
       const hasExpenseOnly = !/\bhsn\b|\bqty\b|\bquantity\b|\buom\b/i.test(lower) && /\bservice|consulting|rent|subscription|utility|repair/i.test(lower)
       add(

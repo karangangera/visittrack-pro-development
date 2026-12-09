@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { analyzeDocumentsForTally, UploadedDocInput } from '@/lib/tally/pipeline'
+import {
+  analyzeDocumentsForTally,
+  analyzePreExtractedForTally,
+  type PreExtractedDocInput,
+  UploadedDocInput,
+} from '@/lib/tally/pipeline'
 import { TallyTemplateFormatMode } from '@/lib/tally/types'
 import { assertFeatureAllowed, getMonthlyUsage, getSettingNumber } from '@/lib/plans'
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+export const maxDuration = 60
 
 export async function POST(request: NextRequest) {
   const actor = await getWorkspaceActor()
@@ -37,6 +44,53 @@ export async function POST(request: NextRequest) {
       },
       { status: 403 },
     )
+  }
+
+  const contentType = request.headers.get('content-type') || ''
+
+  // Fast hybrid path: client already performed PDF.js / canvas / OCR extraction in browser
+  if (contentType.includes('application/json')) {
+    let body: {
+      preExtractedFiles?: PreExtractedDocInput[]
+      companyName?: string
+      templateFormatMode?: string
+    }
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid pre-extracted analysis payload.' }, { status: 400 })
+    }
+
+    const preFiles = Array.isArray(body.preExtractedFiles) ? body.preExtractedFiles : []
+    if (preFiles.length === 0) {
+      return NextResponse.json({ error: 'Please provide at least one extracted document.' }, { status: 400 })
+    }
+    if (preFiles.length > 60) {
+      return NextResponse.json({ error: 'Batch size limit is 60 files per analysis.' }, { status: 400 })
+    }
+    const totalPages = preFiles.reduce((sum, f) => sum + (Array.isArray(f.pages) ? f.pages.length : 0), 0)
+    if (totalPages === 0 || totalPages > 300) {
+      return NextResponse.json({ error: `Total extracted pages (${totalPages}) must be between 1 and 300 per batch.` }, { status: 400 })
+    }
+
+    const workspaceCompanyName = String(body.companyName || actor.companyName || '').trim()
+    const templateFormatMode: TallyTemplateFormatMode =
+      body.templateFormatMode === 'MULTI_COLUMN_SALES' ? 'MULTI_COLUMN_SALES' : 'DEFAULT_TEMPLATE'
+
+    try {
+      const result = await analyzePreExtractedForTally({
+        files: preFiles,
+        tenantId: actor.tenantId,
+        workspaceCompanyName,
+        templateFormatMode,
+      })
+      return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : 'Failed to analyze pre-extracted documents.' },
+        { status: 422 },
+      )
+    }
   }
 
   let formData: FormData
@@ -92,7 +146,7 @@ export async function POST(request: NextRequest) {
         templateFormatMode,
       }),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Document analysis timed out. Please upload a smaller batch.')), 90_000),
+        setTimeout(() => reject(new Error('Document analysis timed out. Please upload a smaller batch or split large PDFs.')), 54_000),
       ),
     ])
 

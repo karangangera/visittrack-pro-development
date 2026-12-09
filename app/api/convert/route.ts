@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { buildExcelFromExtractedSheets, extractTablesFromBuffer } from '@/lib/convert-to-excel'
+import { buildExcelFromExtractedSheets, extractTablesFromBuffer, type ExtractedSheet } from '@/lib/convert-to-excel'
 import { db } from '@/lib/db'
 import { conversionLogs } from '@/lib/db/schema'
 import { assertFeatureAllowed, getMonthlyUsage, getSettingNumber } from '@/lib/plans'
 import { canPerform, getWorkspaceActor } from '@/lib/tenant-auth'
 
 export const dynamic = 'force-dynamic'
+export const runtime = 'nodejs'
+export const maxDuration = 60
 
 function inferSafeTypeLabel(filename: string): string {
   const lower = (filename || '').toLowerCase()
@@ -65,6 +67,70 @@ export async function POST(request: NextRequest) {
       },
       { status: 403 },
     )
+  }
+
+  const contentType = request.headers.get('content-type') || ''
+  if (contentType.includes('application/json')) {
+    let body: {
+      preExtractedSheets?: ExtractedSheet[]
+      fileType?: string
+      fileSizeBytes?: number
+      mode?: string
+    }
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid pre-extracted conversion payload.' }, { status: 400 })
+    }
+    const mode = body.mode === 'preview' ? 'preview' : 'download'
+    if (mode === 'download' && !actor.isParent && !canPerform(actor, 'convert.download')) {
+      return NextResponse.json({ error: 'Permission denied: your team role allows preview only, not downloading .xlsx files.' }, { status: 403 })
+    }
+    const sheets = Array.isArray(body.preExtractedSheets) ? body.preExtractedSheets : []
+    if (sheets.length === 0 || sheets.length > 50) {
+      return NextResponse.json({ error: 'Expected between 1 and 50 extracted sheets.' }, { status: 400 })
+    }
+    const safeFileType = String(body.fileType || 'PDF').slice(0, 20)
+    const safeFileSize = Math.max(0, Number(body.fileSizeBytes) || 0)
+
+    if (mode === 'preview') {
+      return NextResponse.json(
+        {
+          ok: true,
+          fileType: safeFileType,
+          sheets: sheets.map((s) => ({
+            name: s.name,
+            headers: s.headers,
+            rows: s.rows.map((r) => r.map((c) => (c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? '')))),
+          })),
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
+    const branding = entitlements.features.custom_branding_exports?.enabled
+      ? { companyName: actor.companyName || actor.name, subtitle: 'Converted Workbook' }
+      : undefined
+    const xlsxBuffer = await buildExcelFromExtractedSheets(sheets, branding)
+
+    await db.insert(conversionLogs).values({
+      userId: actor.userId,
+      fileType: safeFileType,
+      fileSizeBytes: safeFileSize,
+      status: 'SUCCESS',
+      sheetCount: sheets.length,
+      durationMs: Date.now() - startedAt,
+    })
+
+    return new NextResponse(new Uint8Array(xlsxBuffer), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': 'attachment; filename="converted-data.xlsx"',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+        'X-Conversion-Sheets': String(sheets.length),
+      },
+    })
   }
 
   const maxMb = await getSettingNumber('max_upload_mb', 10)
